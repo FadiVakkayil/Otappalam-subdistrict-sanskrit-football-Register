@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* Brand & Accent */
+  --color-brand-primary: #2589e8;
+  --color-brand-hover: #1b75cc;
+  --color-brand-secondary: #65b7f3;
+  --color-brand-tint: #eaf5ff;
+  --color-brand-soft: #d5ebff;
+
+  /* Surfaces & Canvas */
+  --color-canvas: #f7fbff;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f2f8fe;
+
+  /* Typography */
+  --color-ink: #152b45;
+  --color-ink-secondary: #53677e;
+  --color-ink-muted: #71849a;
+
+  /* Borders & States */
+  --color-line: #dceaf7;
+  --color-line-strong: #c2dcf5;
+  --color-success: #16a36a;
+  --color-success-tint: #e8f8f1;
+  --color-error: #e5484d;
+  --color-error-tint: #fdeeee;
+  --color-warning: #d97706;
+  --color-warning-tint: #fef5e7;
+
+  /* Font stacks */
+  --font-sans: var(--font-inter), var(--font-malayalam), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-malayalam), system-ui, sans-serif;
+  --font-ml: var(--font-malayalam), var(--font-inter), sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgba(21, 43, 69, 0.04), 0 8px 24px -12px rgba(37, 137, 232, 0.14);
+  --shadow-card-hover: 0 4px 12px rgba(21, 43, 69, 0.06), 0 16px 32px -12px rgba(37, 137, 232, 0.22);
+  --shadow-glow: 0 0 0 4px rgba(37, 137, 232, 0.14);
+}
+
+@layer base {
+  html {
+    background-color: #f7fbff;
+    color: #152b45;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: #f7fbff;
+    color: #152b45;
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  /* Refined accessible focus rings (overridable by Tailwind utilities) */
+  :focus-visible {
+    outline: 2px solid #2589e8;
+    outline-offset: 2px;
+  }
+}
+
+/* Malayalam script breathing room so vowel signs never clip */
+.font-ml,
+:lang(ml) {
+  font-family: var(--font-malayalam), var(--font-inter), sans-serif;
+  line-height: 1.65;
+}
+
+/* Tabular numerals for scores, IDs, clocks, KPIs */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f2f8fe;
+}
+::-webkit-scrollbar-thumb {
+  background: #c2dcf5;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #8cc2f2;
+}
+
+/* Clean A4 print styling for registration receipts & school dossiers */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #152b45 !important;
+    font-size: 11pt !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd9e8 !important;
+    break-inside: avoid;
+  }
+
+  .print-break-avoid {
+    break-inside: avoid;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+/* Reduced motion safety */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
