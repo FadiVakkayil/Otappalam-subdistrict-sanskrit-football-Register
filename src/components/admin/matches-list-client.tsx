@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Activity, ArrowRight, GitBranch, Search } from "lucide-react";
+import { Activity, ArrowRight, Download, GitBranch, Search } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,6 +54,9 @@ export function MatchesListClient({ matches }: { matches: MatchListItem[] }) {
     });
   }, [matches, catFilter, statusFilter, search]);
 
+  const hasUP = matches.some((m) => m.category === "UP");
+  const hasHS = matches.some((m) => m.category === "HS");
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -65,12 +68,30 @@ export function MatchesListClient({ matches }: { matches: MatchListItem[] }) {
             Fast, touch-friendly match console. Tap any match to start play or record goals.
           </p>
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/admin/fixtures">
-            <GitBranch className="h-4 w-4" aria-hidden="true" />
-            View Brackets
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {hasUP && (
+            <Button asChild variant="outline" size="sm">
+              <a href="/api/admin/fixtures/pdf?category=UP">
+                <Download className="h-4 w-4" aria-hidden="true" />
+                UP PDF
+              </a>
+            </Button>
+          )}
+          {hasHS && (
+            <Button asChild variant="outline" size="sm">
+              <a href="/api/admin/fixtures/pdf?category=HS">
+                <Download className="h-4 w-4" aria-hidden="true" />
+                HS PDF
+              </a>
+            </Button>
+          )}
+          <Button asChild variant="outline" size="sm">
+            <Link href="/admin/fixtures">
+              <GitBranch className="h-4 w-4" aria-hidden="true" />
+              View Brackets
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {matches.length === 0 ? (

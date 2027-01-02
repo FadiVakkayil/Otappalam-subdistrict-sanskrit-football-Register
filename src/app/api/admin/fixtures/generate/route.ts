@@ -63,11 +63,35 @@ export async function POST(request: Request) {
   }
 
   const supabase = getSupabaseAdmin();
+
+  // Fixtures are immutable once saved: never allow replacing or manually editing existing brackets.
+  const { count: existingCount, error: countErr } = await supabase
+    .from("matches")
+    .select("id", { count: "exact", head: true })
+    .eq("category", parsed.data.category);
+
+  if (countErr) {
+    return NextResponse.json(
+      { error: "Could not verify existing fixtures." },
+      { status: 500 }
+    );
+  }
+
+  if ((existingCount ?? 0) > 0 || parsed.data.replace_unstarted) {
+    return NextResponse.json(
+      {
+        error:
+          "Fixtures for this category are already saved and locked. Existing fixtures cannot be edited or replaced.",
+      },
+      { status: 409 }
+    );
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase as any).rpc("save_knockout_bracket", {
     p_category: parsed.data.category,
     p_matches: parsed.data.matches,
-    p_replace_unstarted: parsed.data.replace_unstarted,
+    p_replace_unstarted: false,
     p_admin_user_id: admin.id,
   });
 

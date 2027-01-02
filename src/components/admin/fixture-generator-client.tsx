@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   AlertCircle,
-  AlertTriangle,
-  ArrowLeftRight,
   ArrowRight,
+  Clock,
+  Download,
   GitBranch,
   Loader2,
   Lock,
@@ -25,16 +25,6 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
   KnockoutBracket,
   type BracketDisplayMatch,
 } from "@/components/admin/knockout-bracket";
@@ -42,7 +32,6 @@ import {
   computeBracketMeta,
   generateKnockoutBracket,
   getRoundLabel,
-  swapRoundOneTeams,
   type GeneratedBracketMatch,
 } from "@/lib/tournament/knockout";
 import { CATEGORY_LABELS } from "@/lib/constants/schools";
@@ -103,9 +92,7 @@ export function FixtureGeneratorClient({
   const [previewMatches, setPreviewMatches] = useState<
     GeneratedBracketMatch[] | null
   >(null);
-  const [swapSelectedId, setSwapSelectedId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false);
 
   const allCategoryTeams = useMemo(
     () => teams.filter((t) => t.category === category),
@@ -156,10 +143,8 @@ export function FixtureGeneratorClient({
     [savedMatches, category]
   );
 
+  // Fixtures are permanently locked once saved — no manual editing or overwriting allowed.
   const hasSavedBracket = categorySavedMatches.length > 0;
-  const isBracketLocked = categorySavedMatches.some(
-    (m) => m.status === "live" || m.status === "paused" || m.status === "completed"
-  );
 
   function toggleTeam(regId: string) {
     setSelectedIds((prev) => {
@@ -170,7 +155,6 @@ export function FixtureGeneratorClient({
       return { ...prev, [category]: next };
     });
     setPreviewMatches(null);
-    setSwapSelectedId(null);
   }
 
   function handleSelectAll(checked: boolean) {
@@ -179,10 +163,9 @@ export function FixtureGeneratorClient({
       [category]: checked ? categoryTeams.map((t) => t.registrationId) : [],
     }));
     setPreviewMatches(null);
-    setSwapSelectedId(null);
   }
 
-  function handleGeneratePreview(shuffle = true) {
+  function handleGeneratePreview() {
     const participating = categoryTeams
       .filter((t) => currentSelected.includes(t.registrationId))
       .map((t) => ({
@@ -196,30 +179,12 @@ export function FixtureGeneratorClient({
       return;
     }
 
-    const { matches } = generateKnockoutBracket(participating, { shuffle });
+    const { matches } = generateKnockoutBracket(participating, { shuffle: true });
     setPreviewMatches(matches);
-    setSwapSelectedId(null);
-    toast.success("Bracket preview ready — click any two Round 1 teams to swap.");
+    toast.success("Automatic bracket preview ready. Confirm to lock and save.");
   }
 
-  function handleSwapClick(regId: string) {
-    if (!previewMatches) return;
-    if (!swapSelectedId) {
-      setSwapSelectedId(regId);
-      return;
-    }
-    if (swapSelectedId === regId) {
-      setSwapSelectedId(null);
-      return;
-    }
-    setPreviewMatches((prev) =>
-      prev ? swapRoundOneTeams(prev, swapSelectedId, regId) : null
-    );
-    setSwapSelectedId(null);
-    toast.success("Swapped team positions.");
-  }
-
-  async function persistBracket(replaceUnstarted: boolean) {
+  async function persistBracket() {
     if (!previewMatches) return;
     setSaving(true);
     try {
@@ -228,7 +193,7 @@ export function FixtureGeneratorClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           category,
-          replace_unstarted: replaceUnstarted,
+          replace_unstarted: false,
           matches: previewMatches.map((m) => ({
             client_key: m.client_key,
             round_number: m.round_number,
@@ -252,10 +217,8 @@ export function FixtureGeneratorClient({
         toast.error(json.error || "Could not save fixtures.");
         return;
       }
-      toast.success("Knockout fixtures saved!");
+      toast.success("Knockout fixtures saved and locked!");
       setPreviewMatches(null);
-      setSwapSelectedId(null);
-      setConfirmReplaceOpen(false);
       router.refresh();
     } catch {
       toast.error("Network error while saving bracket.");
@@ -311,7 +274,9 @@ export function FixtureGeneratorClient({
             Fixtures &amp; Knockout Bracket
           </h1>
           <p className="text-sm text-ink-secondary">
-            1. Select teams → 2. Generate &amp; swap Round 1 preview → 3. Confirm &amp; lock.
+            {hasSavedBracket
+              ? `View and download the finalized ${CATEGORY_LABELS[category].en} bracket.`
+              : "1. Select teams → 2. Generate automatic draw → 3. Confirm & lock."}
           </p>
         </div>
 
@@ -320,7 +285,6 @@ export function FixtureGeneratorClient({
           onValueChange={(v) => {
             setCategory(v as TournamentCategory);
             setPreviewMatches(null);
-            setSwapSelectedId(null);
             setTeamSearch("");
           }}
         >
@@ -335,8 +299,8 @@ export function FixtureGeneratorClient({
         </Tabs>
       </div>
 
-      {/* Team Readiness Alert when most teams are pending */}
-      {canGenerate && !isBracketLocked && pendingCount > 0 && (
+      {/* Team Readiness Alert (only before fixtures are saved) */}
+      {canGenerate && !hasSavedBracket && pendingCount > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning-tint/65 px-4 py-3 text-sm">
           <div className="flex items-start gap-2.5">
             <AlertCircle className="mt-0.5 h-4.5 w-4.5 shrink-0 text-[#9a5504]" />
@@ -354,7 +318,8 @@ export function FixtureGeneratorClient({
         </div>
       )}
 
-      {canGenerate && !isBracketLocked && (
+      {/* Generator only appears when NO bracket has been saved yet for this category */}
+      {canGenerate && !hasSavedBracket && (
         <Card>
           <CardHeader className="border-b border-line/70 flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
@@ -363,7 +328,7 @@ export function FixtureGeneratorClient({
                 Step 1: Select {CATEGORY_LABELS[category].en} Teams
               </CardTitle>
               <CardDescription>
-                Automatic power-of-2 bracket sizing ensures two BYEs never face each other.
+                Automatic power-of-2 bracket sizing ensures two BYEs never face each other. Once saved, fixtures are permanently locked.
               </CardDescription>
             </div>
 
@@ -490,20 +455,17 @@ export function FixtureGeneratorClient({
                   <Button
                     type="button"
                     disabled={currentSelected.length < 2}
-                    onClick={() => handleGeneratePreview(true)}
+                    onClick={handleGeneratePreview}
                   >
                     <Shuffle className="h-4 w-4" aria-hidden="true" />
-                    {previewMatches ? "Reshuffle Draw" : "Step 2: Generate Bracket Preview"}
+                    {previewMatches ? "Generate New Draw" : "Step 2: Generate Automatic Draw"}
                   </Button>
                   {previewMatches && (
                     <Button
                       type="button"
                       variant="success"
                       disabled={saving}
-                      onClick={() => {
-                        if (hasSavedBracket) setConfirmReplaceOpen(true);
-                        else persistBracket(false);
-                      }}
+                      onClick={persistBracket}
                     >
                       {saving ? (
                         <>
@@ -513,7 +475,7 @@ export function FixtureGeneratorClient({
                       ) : (
                         <>
                           <Save className="h-4 w-4" aria-hidden="true" />
-                          Step 3: Confirm &amp; Save Fixtures
+                          Step 3: Confirm &amp; Lock Fixtures
                         </>
                       )}
                     </Button>
@@ -525,49 +487,40 @@ export function FixtureGeneratorClient({
         </Card>
       )}
 
-      {isBracketLocked && (
+      {hasSavedBracket && (
         <div className="flex items-start gap-3 rounded-2xl border border-brand-soft bg-brand-tint/60 p-4 text-sm text-ink">
           <Lock className="mt-0.5 h-5 w-5 shrink-0 text-brand-primary" aria-hidden="true" />
           <div>
-            <p className="font-bold">Bracket Locked — Matches Underway</p>
+            <p className="font-bold">Official Bracket Saved &amp; Locked</p>
             <p className="text-ink-secondary text-xs mt-0.5">
-              One or more {CATEGORY_LABELS[category].en} matches have started or completed,
-              so regenerating fixtures is locked. Click any match card below to manage scores.
+              {CATEGORY_LABELS[category].en} fixtures are finalized and cannot be edited or replaced manually. Click any match card below to open live scorekeeping, or download the printable fixture PDF.
             </p>
           </div>
         </div>
       )}
 
-      {previewMatches && (
+      {previewMatches && !hasSavedBracket && (
         <Card className="border-brand-primary/50 shadow-[var(--shadow-card-hover)]">
           <CardHeader className="border-b border-line/70 flex-row flex-wrap items-center justify-between gap-2 space-y-0">
             <div>
               <CardTitle className="text-base text-brand-primary">
-                Bracket Preview — Ready to Save
+                Automatic Draw Preview — Read-Only
               </CardTitle>
-              <CardDescription className="flex items-center gap-1.5 mt-0.5">
-                <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
-                {swapSelectedId
-                  ? "Now click a second team in Round 1 to swap positions."
-                  : "Click any two teams in Round 1 to swap pairings before confirming."}
+              <CardDescription className="mt-0.5">
+                Both Semi-final winners advance to the Final; Semi-final losers play the separate 3rd Place Playoff.
               </CardDescription>
             </div>
             <Badge variant="warning">Unsaved Draft</Badge>
           </CardHeader>
           <CardContent className="pt-5">
-            <KnockoutBracket
-              matches={previewDisplay}
-              mode="preview"
-              selectedSwapTeamId={swapSelectedId}
-              onSelectSwapTeam={handleSwapClick}
-            />
+            <KnockoutBracket matches={previewDisplay} mode="preview" />
           </CardContent>
         </Card>
       )}
 
       <Card>
         <CardHeader className="border-b border-line/70">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base">
                 Official {CATEGORY_LABELS[category].en} Bracket
@@ -578,38 +531,34 @@ export function FixtureGeneratorClient({
                   : "Generate and confirm fixtures above to display the live bracket here."}
               </CardDescription>
             </div>
-            {hasSavedBracket && (
-              <Badge variant="success">
-                {categorySavedMatches.filter((m) => m.status === "completed").length} /{" "}
-                {categorySavedMatches.filter((m) => m.status !== "bye").length} Completed
-              </Badge>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {category === "UP" && (
+                <Badge variant="default" className="gap-1 py-1 px-2.5">
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  Starts at 9:00 AM
+                </Badge>
+              )}
+              {hasSavedBracket && (
+                <Badge variant="success">
+                  {categorySavedMatches.filter((m) => m.status === "completed").length} /{" "}
+                  {categorySavedMatches.filter((m) => m.status !== "bye").length} Completed
+                </Badge>
+              )}
+              {hasSavedBracket && (
+                <Button asChild size="sm">
+                  <a href={`/api/admin/fixtures/pdf?category=${category}`}>
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Download {category} Fixture PDF
+                  </a>
+                </Button>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="pt-5">
           <KnockoutBracket matches={savedDisplay} mode="admin" />
         </CardContent>
       </Card>
-
-      <AlertDialog open={confirmReplaceOpen} onOpenChange={setConfirmReplaceOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-warning" />
-              Replace existing unstarted bracket?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              This replaces the unstarted {CATEGORY_LABELS[category].en} fixtures with your new draw and records an audit log entry.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => persistBracket(true)}>
-              Replace &amp; Save
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }
