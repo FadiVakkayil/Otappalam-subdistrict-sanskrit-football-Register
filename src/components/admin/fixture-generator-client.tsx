@@ -273,7 +273,10 @@ export function FixtureGeneratorClient({
           <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">
             Fixtures &amp; Knockout Bracket
           </h1>
-          <p className="text-sm text-ink-secondary">
+          <p className="mt-1 text-sm font-bold text-error">
+            The fixture is completely generated and locked by Computer
+          </p>
+          <p className="mt-0.5 text-sm text-ink-secondary">
             {hasSavedBracket
               ? `View and download the finalized ${CATEGORY_LABELS[category].en} bracket.`
               : "1. Select teams → 2. Generate automatic draw → 3. Confirm & lock."}

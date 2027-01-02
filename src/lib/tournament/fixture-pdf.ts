@@ -1,5 +1,15 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import type { MatchStage, MatchStatus, TournamentCategory } from "@/lib/types/database";
+import {
+  PDFDocument,
+  StandardFonts,
+  rgb,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
+import type {
+  MatchStage,
+  MatchStatus,
+  TournamentCategory,
+} from "@/lib/types/database";
 
 export interface FixturePdfMatch {
   id: string;
@@ -35,30 +45,34 @@ export interface FixturePdfOptions {
 
 const COLORS = {
   primary: rgb(0.145, 0.537, 0.91), // #2589E8
-  primaryDark: rgb(0.09, 0.369, 0.659), // #175EA8
-  primaryTint: rgb(0.918, 0.961, 1.0), // #EAF5FF
-  primarySoft: rgb(0.812, 0.89, 0.969), // #CFE3F7
+  primaryDark: rgb(0.086, 0.345, 0.627), // #1658A0
+  primaryTint: rgb(0.922, 0.961, 1.0), // #EBF5FF
+  primarySoft: rgb(0.753, 0.859, 0.965), // #C0DBF6
   ink: rgb(0.082, 0.169, 0.271), // #152B45
-  inkSecondary: rgb(0.36, 0.439, 0.533), // #5C7088
-  muted: rgb(0.55, 0.63, 0.71),
+  inkSecondary: rgb(0.32, 0.405, 0.5), // #526780
+  muted: rgb(0.54, 0.615, 0.695),
   white: rgb(1, 1, 1),
-  surfaceSubtle: rgb(0.965, 0.98, 0.996),
-  line: rgb(0.75, 0.825, 0.9),
-  connector: rgb(0.45, 0.61, 0.78),
-  success: rgb(0.086, 0.639, 0.416), // #16A36A
+  surfaceSubtle: rgb(0.973, 0.984, 0.996),
+  border: rgb(0.71, 0.79, 0.87),
+  borderStrong: rgb(0.49, 0.61, 0.74),
+  connector: rgb(0.32, 0.47, 0.64),
+  success: rgb(0.075, 0.58, 0.376), // #139460
   successTint: rgb(0.905, 0.976, 0.945),
-  amber: rgb(0.851, 0.467, 0.024), // #D97706
-  amberTint: rgb(1.0, 0.969, 0.902),
-  amberBorder: rgb(0.945, 0.757, 0.455),
+  amber: rgb(0.745, 0.388, 0.016), // #BE6304
+  amberTint: rgb(1.0, 0.969, 0.906),
+  amberBorder: rgb(0.91, 0.706, 0.38),
+  red: rgb(0.84, 0.125, 0.125), // #D62020 — locked computer notice
+  redTint: rgb(1.0, 0.945, 0.945),
 };
+
+const LOCKED_NOTICE =
+  "The fixture is completely generated and locked by Computer";
 
 const PAGE_W = 841.89; // A4 Landscape width (pt)
 const PAGE_H = 595.28; // A4 Landscape height (pt)
-const MARGIN_X = 28;
+const MARGIN_X = 24;
+const CONTENT_W = PAGE_W - MARGIN_X * 2;
 
-/**
- * Ensures text uses WinAnsi-safe characters so pdf-lib standard fonts never throw.
- */
 function safeText(input: string | null | undefined): string {
   if (!input) return "";
   return input
@@ -97,132 +111,151 @@ function fitText(
 function getShortCode(m: FixturePdfMatch, maxRound: number): string {
   if (m.match_stage === "final") return "FINAL";
   if (m.match_stage === "third_place") return "3RD";
-  const roundsRemaining = maxRound - m.round_number;
-  if (roundsRemaining === 1) return `SF-${m.match_number}`;
-  if (roundsRemaining === 2) return `QF-${m.match_number}`;
+  const remaining = maxRound - m.round_number;
+  if (remaining === 1) return `SF-${m.match_number}`;
+  if (remaining === 2) return `QF-${m.match_number}`;
   return `R${m.round_number}-M${m.match_number}`;
 }
 
 function getRoundShortLabel(m: FixturePdfMatch, maxRound: number): string {
   if (m.match_stage === "final") return "Final";
   if (m.match_stage === "third_place") return "3rd Place Playoff";
-  const roundsRemaining = maxRound - m.round_number;
-  if (roundsRemaining === 1) return "Semi-final";
-  if (roundsRemaining === 2) return "Quarter-final";
+  const remaining = maxRound - m.round_number;
+  if (remaining === 1) return "Semi-final";
+  if (remaining === 2) return "Quarter-final";
   return m.round_label;
 }
 
-function drawHeaderBanner(
+function drawPosterHeader(
   page: PDFPage,
   fonts: { regular: PDFFont; bold: PDFFont },
   opts: FixturePdfOptions,
-  subtitle: string
-) {
-  const bannerH = 54;
-  const bannerY = PAGE_H - 18 - bannerH;
-  const bannerW = PAGE_W - MARGIN_X * 2;
-
+  pageSubtitle: string
+): number {
+  const topY = PAGE_H - 14;
+  // Crisp thin blue accent rule at top of poster
   page.drawRectangle({
     x: MARGIN_X,
-    y: bannerY,
-    width: bannerW,
-    height: bannerH,
+    y: topY - 4,
+    width: CONTENT_W,
+    height: 4,
     color: COLORS.primary,
   });
 
-  // Accent strip on left
-  page.drawRectangle({
-    x: MARGIN_X,
-    y: bannerY,
-    width: 6,
-    height: bannerH,
-    color: COLORS.ink,
+  const headerBottomY = topY - 62;
+
+  // Header clean white background framed subtly on bottom
+  page.drawLine({
+    start: { x: MARGIN_X, y: headerBottomY },
+    end: { x: PAGE_W - MARGIN_X, y: headerBottomY },
+    thickness: 1,
+    color: COLORS.borderStrong,
   });
 
+  // Left: Tournament title + conducting org + subtitle
   const title = safeText(`${opts.tournamentName} ${opts.tournamentYear}`);
-  page.drawText(fitText(title, fonts.bold, 16, 420), {
-    x: MARGIN_X + 18,
-    y: bannerY + 30,
-    size: 16,
+  page.drawText(fitText(title, fonts.bold, 17, 465), {
+    x: MARGIN_X + 2,
+    y: topY - 25,
+    size: 17,
     font: fonts.bold,
-    color: COLORS.white,
+    color: COLORS.ink,
   });
 
   page.drawText(
     fitText(
-      `Conducted by Sanskrit Teachers Association  |  ${subtitle}`,
+      `Conducted by Sanskrit Teachers Association   |   ${pageSubtitle}`,
       fonts.regular,
-      8.5,
-      460
+      8.2,
+      490
     ),
     {
-      x: MARGIN_X + 18,
-      y: bannerY + 13,
-      size: 8.5,
+      x: MARGIN_X + 2,
+      y: topY - 39,
+      size: 8.2,
       font: fonts.regular,
-      color: COLORS.primaryTint,
+      color: COLORS.inkSecondary,
     }
   );
 
-  // Right-side section pill — UP includes 9:00 AM; HS strictly omits time!
-  const pillText =
-    opts.category === "UP"
-      ? "UPPER PRIMARY  |  STARTS AT 9:00 AM"
-      : "HIGH SCHOOL SECTION";
-  const pillW = fonts.bold.widthOfTextAtSize(pillText, 9.5) + 28;
-  const pillH = 26;
-  const pillX = MARGIN_X + bannerW - pillW - 14;
-  const pillY = bannerY + (bannerH - pillH) / 2;
+  // Prominent RED notice requested by user
+  page.drawText(LOCKED_NOTICE, {
+    x: MARGIN_X + 2,
+    y: topY - 54,
+    size: 8.4,
+    font: fonts.bold,
+    color: COLORS.red,
+  });
+
+  // Right: Section badge card (UP includes 9:00 AM; HS strictly has NO time anywhere!)
+  const isUP = opts.category === "UP";
+  const badgeW = isUP ? 214 : 184;
+  const badgeH = 44;
+  const badgeX = PAGE_W - MARGIN_X - badgeW;
+  const badgeY = headerBottomY + 7;
 
   page.drawRectangle({
-    x: pillX,
-    y: pillY,
-    width: pillW,
-    height: pillH,
-    color: COLORS.white,
-    borderColor: COLORS.primarySoft,
-    borderWidth: 1,
+    x: badgeX,
+    y: badgeY,
+    width: badgeW,
+    height: badgeH,
+    color: isUP ? COLORS.primaryTint : COLORS.surfaceSubtle,
+    borderColor: isUP ? COLORS.primary : COLORS.borderStrong,
+    borderWidth: 1.2,
   });
 
-  page.drawText(pillText, {
-    x: pillX + 14,
-    y: pillY + 9,
-    size: 9.5,
+  const secTitle = isUP ? "UPPER PRIMARY SECTION" : "HIGH SCHOOL SECTION";
+  const secTitleW = fonts.bold.widthOfTextAtSize(secTitle, 10.5);
+  page.drawText(secTitle, {
+    x: badgeX + (badgeW - secTitleW) / 2,
+    y: badgeY + (isUP ? 25 : 22),
+    size: 10.5,
     font: fonts.bold,
-    color: opts.category === "UP" ? COLORS.primaryDark : COLORS.ink,
+    color: isUP ? COLORS.primaryDark : COLORS.ink,
   });
 
-  return bannerY;
+  const secSub = isUP
+    ? "Classes 5, 6 & 7  |  Starts at 9:00 AM"
+    : "Classes 8, 9 & 10";
+  const secSubW = fonts.bold.widthOfTextAtSize(secSub, 8.2);
+  page.drawText(secSub, {
+    x: badgeX + (badgeW - secSubW) / 2,
+    y: badgeY + (isUP ? 10 : 10),
+    size: 8.2,
+    font: fonts.bold,
+    color: isUP ? COLORS.primary : COLORS.inkSecondary,
+  });
+
+  return headerBottomY;
 }
 
 function drawFooter(
   page: PDFPage,
   fonts: { regular: PDFFont; bold: PDFFont },
   leftText: string,
-  pageIndex: number,
-  totalPages: number
+  pageNumber: number
 ) {
-  const y = 16;
+  const y = 12;
   page.drawLine({
-    start: { x: MARGIN_X, y: y + 12 },
-    end: { x: PAGE_W - MARGIN_X, y: y + 12 },
+    start: { x: MARGIN_X, y: y + 10 },
+    end: { x: PAGE_W - MARGIN_X, y: y + 10 },
     thickness: 0.6,
-    color: COLORS.line,
+    color: COLORS.border,
   });
   page.drawText(safeText(leftText), {
     x: MARGIN_X,
     y,
-    size: 7,
+    size: 6.8,
     font: fonts.regular,
     color: COLORS.inkSecondary,
   });
-  const right = `Page ${pageIndex} of ${totalPages}`;
+  const right = `Page ${pageNumber} of 2`;
   page.drawText(right, {
     x: PAGE_W - MARGIN_X - fonts.bold.widthOfTextAtSize(right, 7),
     y,
     size: 7,
     font: fonts.bold,
-    color: COLORS.inkSecondary,
+    color: COLORS.ink,
   });
 }
 
@@ -254,10 +287,32 @@ export async function buildFixturePdf(
     );
   }
 
-  // Build lookup maps for clear feeder labels
-  const winnerFeeders = new Map<string, { a?: FixturePdfMatch; b?: FixturePdfMatch }>();
-  const loserFeeders = new Map<string, { a?: FixturePdfMatch; b?: FixturePdfMatch }>();
+  // Exact sequential Play Order matching Page 1 <-> Page 2 (1-to-1!)
+  const playableMatches = allMatches
+    .filter((m) => m.status !== "bye")
+    .sort((a, b) => {
+      const rank = (m: FixturePdfMatch) => {
+        if (m.match_stage === "third_place") return 98;
+        if (m.match_stage === "final") return 99;
+        return m.round_number;
+      };
+      const dr = rank(a) - rank(b);
+      if (dr !== 0) return dr;
+      return a.match_number - b.match_number;
+    });
 
+  const playOrderById = new Map<string, number>();
+  playableMatches.forEach((m, idx) => playOrderById.set(m.id, idx + 1));
+
+  // Build lookup maps for clear feeder labels
+  const winnerFeeders = new Map<
+    string,
+    { a?: FixturePdfMatch; b?: FixturePdfMatch }
+  >();
+  const loserFeeders = new Map<
+    string,
+    { a?: FixturePdfMatch; b?: FixturePdfMatch }
+  >();
   for (const m of allMatches) {
     if (m.next_match_id && m.next_match_slot) {
       const cur = winnerFeeders.get(m.next_match_id) ?? {};
@@ -274,7 +329,12 @@ export async function buildFixturePdf(
   function resolveSlotLabel(
     match: FixturePdfMatch,
     side: "a" | "b"
-  ): { text: string; isPlaceholder: boolean; isBye: boolean; isWinner: boolean } {
+  ): {
+    text: string;
+    isPlaceholder: boolean;
+    isBye: boolean;
+    isWinner: boolean;
+  } {
     const regId =
       side === "a" ? match.team_a_registration_id : match.team_b_registration_id;
     const name = side === "a" ? match.team_a_name : match.team_b_name;
@@ -302,8 +362,10 @@ export async function buildFixturePdf(
     }
     const feeder = winnerFeeders.get(match.id)?.[side];
     if (feeder) {
+      const pNo = playOrderById.get(feeder.id);
+      const code = getShortCode(feeder, maxRound);
       return {
-        text: `Winner of ${getShortCode(feeder, maxRound)}`,
+        text: pNo ? `Winner of M${pNo} (${code})` : `Winner of ${code}`,
         isPlaceholder: true,
         isBye: false,
         isWinner: false,
@@ -314,8 +376,10 @@ export async function buildFixturePdf(
       const fallbackFeeder =
         prevRound[(match.match_number - 1) * 2 + (side === "a" ? 0 : 1)];
       if (fallbackFeeder) {
+        const pNo = playOrderById.get(fallbackFeeder.id);
+        const code = getShortCode(fallbackFeeder, maxRound);
         return {
-          text: `Winner of ${getShortCode(fallbackFeeder, maxRound)}`,
+          text: pNo ? `Winner of M${pNo} (${code})` : `Winner of ${code}`,
           isPlaceholder: true,
           isBye: false,
           isWinner: false,
@@ -325,10 +389,8 @@ export async function buildFixturePdf(
     return { text: "TBD", isPlaceholder: true, isBye: false, isWinner: false };
   }
 
-  // Stats for summary bar
   const r1Matches = byRound.get(roundNumbers[0] ?? 1) ?? [];
   const byeCount = r1Matches.filter((m) => m.status === "bye").length;
-  const playableCount = allMatches.filter((m) => m.status !== "bye").length;
   const r1TeamCount = r1Matches.reduce(
     (sum, m) =>
       sum +
@@ -343,230 +405,302 @@ export async function buildFixturePdf(
       : "High School (Classes 8, 9 & 10)";
 
   // ========================================================================
-  // PAGE 1: VISUAL KNOCKOUT BRACKET TREE (SF1 & SF2 -> FINAL; 3RD SEPARATE!)
+  // PAGE 1 — OFFICIAL KNOCKOUT BRACKET DIAGRAM (STRICTLY 1 PAGE)
   // ========================================================================
   const page1 = pdfDoc.addPage([PAGE_W, PAGE_H]);
-  const bannerY = drawHeaderBanner(
+  const h1Bottom = drawPosterHeader(
     page1,
     fonts,
     options,
-    `${categoryLabel} - Visual Knockout Bracket`
+    "Official Knockout Bracket Diagram"
   );
 
-  // Summary strip below header
-  const summaryY = bannerY - 22;
-  const summaryText = [
+  // Compact metadata bar right below header
+  const metaBarY = h1Bottom - 20;
+  page1.drawRectangle({
+    x: MARGIN_X,
+    y: metaBarY,
+    width: CONTENT_W,
+    height: 16,
+    color: COLORS.surfaceSubtle,
+    borderColor: COLORS.border,
+    borderWidth: 0.6,
+  });
+
+  const metaParts = [
     `${r1TeamCount} Teams`,
-    `${bracketSlots}-Slot Bracket`,
+    `${bracketSlots}-Slot Knockout`,
     byeCount > 0 ? `${byeCount} BYE${byeCount > 1 ? "s" : ""}` : "No BYEs",
-    `${playableCount} Match${playableCount === 1 ? "" : "es"} to Play`,
+    `${playableMatches.length} Matches to Play`,
     thirdPlaceMatch ? "Includes 3rd Place Playoff" : null,
   ]
     .filter(Boolean)
-    .join("   |   ");
+    .join("   •   ");
 
-  page1.drawRectangle({
-    x: MARGIN_X,
-    y: summaryY,
-    width: PAGE_W - MARGIN_X * 2,
-    height: 18,
-    color: COLORS.primaryTint,
-    borderColor: COLORS.primarySoft,
-    borderWidth: 0.75,
-  });
-  page1.drawText(summaryText, {
-    x: MARGIN_X + 10,
-    y: summaryY + 5.5,
-    size: 7.5,
+  page1.drawText(safeText(metaParts), {
+    x: MARGIN_X + 8,
+    y: metaBarY + 5,
+    size: 7.4,
     font: bold,
     color: COLORS.ink,
   });
 
-  if (options.category === "UP") {
-    const startNote = "Start Time: 9:00 AM";
-    page1.drawText(startNote, {
-      x: PAGE_W - MARGIN_X - 10 - bold.widthOfTextAtSize(startNote, 7.5),
-      y: summaryY + 5.5,
-      size: 7.5,
-      font: bold,
-      color: COLORS.primaryDark,
-    });
-  }
+  const rightMeta = "Match numbers (M1, M2...) match Page 2 schedule";
+  page1.drawText(rightMeta, {
+    x: PAGE_W - MARGIN_X - 8 - regular.widthOfTextAtSize(rightMeta, 7),
+    y: metaBarY + 5,
+    size: 7,
+    font: regular,
+    color: COLORS.inkSecondary,
+  });
 
-  // Reserve bottom band for clearly separated 3rd Place Playoff box
-  const thirdBandH = thirdPlaceMatch ? 72 : 0;
-  const treeTopY = summaryY - 28; // space for round header pills
-  const treeBottomY = 40 + (thirdPlaceMatch ? thirdBandH + 10 : 0);
+  // Maximize vertical bracket area while keeping a clean separated 3rd Place strip at bottom
+  const thirdStripH = thirdPlaceMatch ? 66 : 0;
+  const thirdStripGap = thirdPlaceMatch ? 10 : 0;
+  const roundHeaderH = 18;
+  const treeHeaderTopY = metaBarY - 6;
+  const treeTopY = treeHeaderTopY - roundHeaderH - 5;
+  const treeBottomY = 28 + thirdStripH + thirdStripGap;
   const treeH = treeTopY - treeBottomY;
 
   const numCols = Math.max(1, roundNumbers.length);
-  const usableW = PAGE_W - MARGIN_X * 2;
   const colGap = numCols >= 5 ? 16 : numCols === 4 ? 22 : 30;
-  const colW = (usableW - colGap * (numCols - 1)) / numCols;
+  const colW = (CONTENT_W - colGap * (numCols - 1)) / numCols;
 
-  // Dynamic box height based on Round 1 count so 4..32-team brackets all fit crisply
-  const maxMatchesInCol = Math.max(1, r1Matches.length);
-  const baseSlotH = treeH / maxMatchesInCol;
-  const boxH = Math.min(56, Math.max(20, baseSlotH - (maxMatchesInCol >= 12 ? 3 : 6)));
-  const headerStripH = boxH <= 24 ? 7 : boxH <= 32 ? 9.5 : 11.5;
-  const rowH = (boxH - headerStripH) / 2;
-  const nameFontSize = boxH <= 22 ? 5.2 : boxH <= 30 ? 6.2 : boxH <= 40 ? 7.0 : 7.8;
-  const codeFontSize = boxH <= 24 ? 5.0 : 6.0;
-  const scoreColW = boxH <= 24 ? 18 : 24;
+  // Generous, write-friendly box heights scaled per round!
+  const maxR1 = Math.max(1, r1Matches.length);
+  const r1SlotH = treeH / maxR1;
+  const r1BoxH = Math.min(72, Math.max(22, r1SlotH - (maxR1 >= 12 ? 2.5 : 5)));
+
+  function getBoxDimensionsForCol(colIdx: number) {
+    const colMatchesCount = (byRound.get(roundNumbers[colIdx]) ?? []).length;
+    const slotH = treeH / Math.max(1, colMatchesCount);
+    // Later rounds (QF / SF / Final) expand noticeably for easy pen score entry!
+    const preferred =
+      colIdx === numCols - 1
+        ? r1BoxH + 26
+        : colIdx === numCols - 2
+          ? r1BoxH + 16
+          : colIdx === 0
+            ? r1BoxH
+            : r1BoxH + 10;
+    const boxH = Math.min(82, Math.min(slotH - 6, Math.max(22, preferred)));
+    const headH = boxH <= 25 ? 8 : boxH <= 38 ? 11.5 : boxH <= 54 ? 13 : 15;
+    const rowH = (boxH - headH) / 2;
+    const nameSize =
+      boxH <= 25 ? 5.6 : boxH <= 38 ? 6.8 : boxH <= 52 ? 7.8 : boxH <= 66 ? 8.6 : 9.2;
+    const codeSize = boxH <= 25 ? 5.0 : boxH <= 38 ? 6.2 : 7.0;
+    const scoreW = boxH <= 25 ? 24 : boxH <= 42 ? 32 : 38;
+    return { slotH, boxH, headH, rowH, nameSize, codeSize, scoreW };
+  }
 
   const centerYsByCol: number[][] = [];
 
   roundNumbers.forEach((roundNum, colIdx) => {
     const colMatches = byRound.get(roundNum) ?? [];
     const colX = MARGIN_X + colIdx * (colW + colGap);
-    const roundLabel =
-      colMatches[0]?.match_stage === "final"
-        ? "FINAL"
-        : (colMatches[0]?.round_label || `Round ${roundNum}`).toUpperCase();
+    const isFinalCol = colIdx === numCols - 1;
+    const dims = getBoxDimensionsForCol(colIdx);
 
-    // Round Column Header Pill
+    const roundLabel = isFinalCol
+      ? "FINAL"
+      : (colMatches[0]?.round_label || `Round ${roundNum}`).toUpperCase();
+
+    // Clean crisp Round Header Bar
     page1.drawRectangle({
       x: colX,
-      y: treeTopY + 6,
+      y: treeHeaderTopY - roundHeaderH,
       width: colW,
-      height: 16,
-      color: colIdx === numCols - 1 ? COLORS.primary : COLORS.ink,
+      height: roundHeaderH,
+      color: isFinalCol ? COLORS.primary : COLORS.ink,
     });
-    const lblW = bold.widthOfTextAtSize(roundLabel, 7.2);
+    const rlw = bold.widthOfTextAtSize(roundLabel, 7.8);
     page1.drawText(roundLabel, {
-      x: colX + (colW - lblW) / 2,
-      y: treeTopY + 11,
-      size: 7.2,
+      x: colX + (colW - rlw) / 2,
+      y: treeHeaderTopY - roundHeaderH + 5.5,
+      size: 7.8,
       font: bold,
       color: COLORS.white,
     });
 
-    const slotH = treeH / Math.max(1, colMatches.length);
     const centers: number[] = [];
 
     colMatches.forEach((match, idx) => {
-      const centerY = treeTopY - slotH * (idx + 0.5);
-      const boxY = centerY - boxH / 2;
+      const centerY = treeTopY - dims.slotH * (idx + 0.5);
+      const boxY = centerY - dims.boxH / 2;
       centers.push(centerY);
 
       const isFinal = match.match_stage === "final";
       const isBye = match.status === "bye";
+      const isDone = match.status === "completed";
+      const playNo = playOrderById.get(match.id);
       const code = getShortCode(match, maxRound);
 
-      // Match card frame
+      // Card outline
       page1.drawRectangle({
         x: colX,
         y: boxY,
         width: colW,
-        height: boxH,
+        height: dims.boxH,
         color: isBye ? COLORS.surfaceSubtle : COLORS.white,
-        borderColor: isFinal ? COLORS.primary : isBye ? COLORS.amberBorder : COLORS.line,
-        borderWidth: isFinal ? 1.4 : 0.8,
+        borderColor: isFinal
+          ? COLORS.primary
+          : isDone
+            ? COLORS.success
+            : isBye
+              ? COLORS.amberBorder
+              : COLORS.borderStrong,
+        borderWidth: isFinal ? 1.5 : 0.9,
       });
 
-      // Match header strip
+      // Colored left accent stripe
       page1.drawRectangle({
         x: colX,
-        y: boxY + boxH - headerStripH,
-        width: colW,
-        height: headerStripH,
+        y: boxY,
+        width: 3,
+        height: dims.boxH,
+        color: isFinal
+          ? COLORS.primary
+          : isDone
+            ? COLORS.success
+            : isBye
+              ? COLORS.amber
+              : COLORS.primarySoft,
+      });
+
+      // Match Header Strip
+      page1.drawRectangle({
+        x: colX + 3,
+        y: boxY + dims.boxH - dims.headH,
+        width: colW - 3,
+        height: dims.headH,
         color: isFinal
           ? COLORS.primaryTint
           : isBye
             ? COLORS.amberTint
             : COLORS.surfaceSubtle,
       });
-      page1.drawText(
-        isFinal ? "FINAL MATCH" : code,
-        {
-          x: colX + 4,
-          y: boxY + boxH - headerStripH + (headerStripH - codeFontSize) / 2 + 0.5,
-          size: codeFontSize,
-          font: bold,
-          color: isFinal ? COLORS.primaryDark : isBye ? COLORS.amber : COLORS.inkSecondary,
-        }
-      );
+
+      const headerLeft = isFinal
+        ? playNo
+          ? `M${playNo}  |  FINAL MATCH`
+          : "FINAL MATCH"
+        : isBye
+          ? `${code}`
+          : playNo
+            ? `M${playNo}  |  ${code}`
+            : code;
+
+      page1.drawText(headerLeft, {
+        x: colX + 7,
+        y: boxY + dims.boxH - dims.headH + (dims.headH - dims.codeSize) / 2 + 0.5,
+        size: dims.codeSize,
+        font: bold,
+        color: isFinal
+          ? COLORS.primaryDark
+          : isBye
+            ? COLORS.amber
+            : COLORS.inkSecondary,
+      });
 
       if (isBye) {
-        const tag = "BYE - ADV";
+        const tag = "BYE - DIRECT ADVANCE";
+        const tw = bold.widthOfTextAtSize(tag, Math.max(4.6, dims.codeSize - 0.4));
+        if (tw < colW * 0.62) {
+          page1.drawText(tag, {
+            x: colX + colW - tw - 5,
+            y:
+              boxY +
+              dims.boxH -
+              dims.headH +
+              (dims.headH - dims.codeSize) / 2 +
+              0.5,
+            size: Math.max(4.6, dims.codeSize - 0.4),
+            font: bold,
+            color: COLORS.amber,
+          });
+        }
+      } else if (isDone) {
+        const tag = "FINAL SCORE";
+        const sz = Math.max(4.6, dims.codeSize - 0.4);
         page1.drawText(tag, {
-          x: colX + colW - bold.widthOfTextAtSize(tag, codeFontSize) - 4,
-          y: boxY + boxH - headerStripH + (headerStripH - codeFontSize) / 2 + 0.5,
-          size: codeFontSize,
-          font: bold,
-          color: COLORS.amber,
-        });
-      } else if (match.status === "completed") {
-        const tag = "DONE";
-        page1.drawText(tag, {
-          x: colX + colW - bold.widthOfTextAtSize(tag, codeFontSize) - 4,
-          y: boxY + boxH - headerStripH + (headerStripH - codeFontSize) / 2 + 0.5,
-          size: codeFontSize,
+          x: colX + colW - bold.widthOfTextAtSize(tag, sz) - 5,
+          y:
+            boxY + dims.boxH - dims.headH + (dims.headH - dims.codeSize) / 2 + 0.5,
+          size: sz,
           font: bold,
           color: COLORS.success,
         });
       }
 
-      // Row divider between Team A and Team B
+      // Horizontal divider between header and rows
       page1.drawLine({
-        start: { x: colX, y: boxY + rowH },
-        end: { x: colX + colW, y: boxY + rowH },
+        start: { x: colX + 3, y: boxY + dims.boxH - dims.headH },
+        end: { x: colX + colW, y: boxY + dims.boxH - dims.headH },
         thickness: 0.5,
-        color: COLORS.line,
+        color: COLORS.border,
       });
 
-      // Score box divider (only on non-BYE matches)
+      // Row divider between Team A and Team B
+      page1.drawLine({
+        start: { x: colX + 3, y: boxY + dims.rowH },
+        end: { x: colX + colW, y: boxY + dims.rowH },
+        thickness: 0.5,
+        color: COLORS.border,
+      });
+
+      // Generous blank score box divider on non-BYE matches
       if (!isBye) {
         page1.drawLine({
-          start: { x: colX + colW - scoreColW, y: boxY },
-          end: { x: colX + colW - scoreColW, y: boxY + rowH * 2 },
-          thickness: 0.5,
-          color: COLORS.line,
+          start: { x: colX + colW - dims.scoreW, y: boxY },
+          end: { x: colX + colW - dims.scoreW, y: boxY + dims.rowH * 2 },
+          thickness: 0.7,
+          color: COLORS.borderStrong,
         });
       }
 
-      // Render Team A (top) and Team B (bottom)
       (["a", "b"] as const).forEach((side) => {
         const slot = resolveSlotLabel(match, side);
-        const rY = side === "a" ? boxY + rowH : boxY;
+        const rY = side === "a" ? boxY + dims.rowH : boxY;
         if (slot.isWinner && !isBye) {
           page1.drawRectangle({
-            x: colX + 0.5,
+            x: colX + 3,
             y: rY + 0.5,
-            width: colW - scoreColW - 1,
-            height: rowH - 1,
+            width: colW - dims.scoreW - 3.5,
+            height: dims.rowH - 1,
             color: COLORS.successTint,
           });
         }
-        const availW = (isBye ? colW : colW - scoreColW) - 8;
+        const availW = (isBye ? colW : colW - dims.scoreW) - 11;
         page1.drawText(
           fitText(
             slot.text,
             slot.isWinner ? bold : regular,
-            nameFontSize,
+            dims.nameSize,
             availW
           ),
           {
-            x: colX + 4,
-            y: rY + (rowH - nameFontSize) / 2 + 0.5,
-            size: nameFontSize,
+            x: colX + 7,
+            y: rY + (dims.rowH - dims.nameSize) / 2 + 0.5,
+            size: dims.nameSize,
             font: slot.isWinner ? bold : regular,
             color: slot.isPlaceholder ? COLORS.muted : COLORS.ink,
           }
         );
 
-        if (!isBye && match.status === "completed") {
+        if (!isBye && isDone) {
           const score = side === "a" ? match.team_a_score : match.team_b_score;
-          const pens = side === "a" ? match.team_a_penalties : match.team_b_penalties;
+          const pens =
+            side === "a" ? match.team_a_penalties : match.team_b_penalties;
           const scoreStr = pens !== null ? `${score}(${pens})` : `${score}`;
           page1.drawText(scoreStr, {
             x:
               colX +
               colW -
-              scoreColW / 2 -
-              bold.widthOfTextAtSize(scoreStr, nameFontSize) / 2,
-            y: rY + (rowH - nameFontSize) / 2 + 0.5,
-            size: nameFontSize,
+              dims.scoreW / 2 -
+              bold.widthOfTextAtSize(scoreStr, dims.nameSize) / 2,
+            y: rY + (dims.rowH - dims.nameSize) / 2 + 0.5,
+            size: dims.nameSize,
             font: bold,
             color: COLORS.ink,
           });
@@ -577,7 +711,7 @@ export async function buildFixturePdf(
     centerYsByCol.push(centers);
   });
 
-  // Draw crisp orthogonal bracket connectors (BOTH top & bottom meet at next match!)
+  // Crisp orthogonal vector connectors — SF-1 & SF-2 unmistakably join into FINAL!
   for (let colIdx = 0; colIdx < numCols - 1; colIdx++) {
     const colX = MARGIN_X + colIdx * (colW + colGap);
     const nextColX = MARGIN_X + (colIdx + 1) * (colW + colGap);
@@ -593,7 +727,7 @@ export async function buildFixturePdf(
         page1.drawLine({
           start: { x: colX + colW, y: topY },
           end: { x: midX, y: topY },
-          thickness: 0.9,
+          thickness: 1.1,
           color: COLORS.connector,
         });
       }
@@ -601,7 +735,7 @@ export async function buildFixturePdf(
         page1.drawLine({
           start: { x: colX + colW, y: botY },
           end: { x: midX, y: botY },
-          thickness: 0.9,
+          thickness: 1.1,
           color: COLORS.connector,
         });
       }
@@ -609,55 +743,82 @@ export async function buildFixturePdf(
         page1.drawLine({
           start: { x: midX, y: topY },
           end: { x: midX, y: botY },
-          thickness: 0.9,
+          thickness: 1.1,
           color: COLORS.connector,
         });
       }
       page1.drawLine({
         start: { x: midX, y: dstY },
         end: { x: nextColX, y: dstY },
-        thickness: 0.9,
+        thickness: 1.1,
         color: COLORS.connector,
       });
     }
   }
 
-  // Clearly separated 3rd Place Playoff Section BELOW the bracket tree
+  // Full-width separated 3rd Place Playoff strip at the bottom of Page 1
   if (thirdPlaceMatch) {
-    const cardW = Math.min(390, usableW);
-    const cardH = 58;
-    const cardX = MARGIN_X + usableW - cardW;
-    const cardY = 44;
-
-    // Subtle separator line across bottom area
-    page1.drawLine({
-      start: { x: MARGIN_X, y: cardY + cardH + 10 },
-      end: { x: PAGE_W - MARGIN_X, y: cardY + cardH + 10 },
-      thickness: 0.7,
-      color: COLORS.line,
-      dashArray: [4, 3],
+    const stripY = 28;
+    const thirdPlayNo = playOrderById.get(thirdPlaceMatch.id);
+    page1.drawRectangle({
+      x: MARGIN_X,
+      y: stripY,
+      width: CONTENT_W,
+      height: thirdStripH,
+      color: COLORS.amberTint,
+      borderColor: COLORS.amberBorder,
+      borderWidth: 1.1,
     });
 
-    // Left explanatory label so nobody confuses it with the Final!
-    page1.drawText("THIRD PLACE PLAYOFF (SEPARATE FROM FINAL)", {
+    // Left accent bar
+    page1.drawRectangle({
       x: MARGIN_X,
-      y: cardY + 34,
-      size: 8.5,
-      font: bold,
+      y: stripY,
+      width: 5,
+      height: thirdStripH,
       color: COLORS.amber,
     });
+
+    // Left explanation
     page1.drawText(
-      "Both Semi-final winners advance to the FINAL above. Both Semi-final losers play this 3rd Place match.",
+      thirdPlayNo
+        ? `M${thirdPlayNo}  |  THIRD PLACE PLAYOFF (SEPARATE FROM FINAL)`
+        : "THIRD PLACE PLAYOFF (SEPARATE FROM FINAL)",
       {
-        x: MARGIN_X,
-        y: cardY + 20,
-        size: 7.5,
+        x: MARGIN_X + 16,
+        y: stripY + 41,
+        size: 9.5,
+        font: bold,
+        color: COLORS.amber,
+      }
+    );
+    page1.drawText(
+      "Both Semi-final winners advance to the FINAL above. Both Semi-final losers play this match for 3rd Place.",
+      {
+        x: MARGIN_X + 16,
+        y: stripY + 25,
+        size: 7.8,
         font: regular,
+        color: COLORS.ink,
+      }
+    );
+    page1.drawText(
+      "Participants: Loser of Semi-final 1 (SF-1)   vs   Loser of Semi-final 2 (SF-2)",
+      {
+        x: MARGIN_X + 16,
+        y: stripY + 11,
+        size: 7.6,
+        font: bold,
         color: COLORS.inkSecondary,
       }
     );
 
-    // 3rd Place Card
+    // Right: Big spacious write-in card for 3rd place match
+    const cardW = 300;
+    const cardH = 54;
+    const cardX = PAGE_W - MARGIN_X - cardW - 10;
+    const cardY = stripY + (thirdStripH - cardH) / 2;
+
     page1.drawRectangle({
       x: cardX,
       y: cardY,
@@ -665,59 +826,41 @@ export async function buildFixturePdf(
       height: cardH,
       color: COLORS.white,
       borderColor: COLORS.amberBorder,
-      borderWidth: 1.2,
+      borderWidth: 1,
     });
-    page1.drawRectangle({
-      x: cardX,
-      y: cardY + cardH - 16,
-      width: cardW,
-      height: 16,
-      color: COLORS.amberTint,
-    });
-    page1.drawText("3RD PLACE PLAYOFF  |  SF-1 LOSER vs SF-2 LOSER", {
-      x: cardX + 8,
-      y: cardY + cardH - 11,
-      size: 7.2,
-      font: bold,
-      color: COLORS.amber,
-    });
-
-    const tRowH = (cardH - 16) / 2;
     page1.drawLine({
-      start: { x: cardX, y: cardY + tRowH },
-      end: { x: cardX + cardW, y: cardY + tRowH },
-      thickness: 0.5,
+      start: { x: cardX, y: cardY + cardH / 2 },
+      end: { x: cardX + cardW, y: cardY + cardH / 2 },
+      thickness: 0.6,
       color: COLORS.amberBorder,
     });
     page1.drawLine({
-      start: { x: cardX + cardW - 42, y: cardY },
-      end: { x: cardX + cardW - 42, y: cardY + tRowH * 2 },
-      thickness: 0.5,
+      start: { x: cardX + cardW - 48, y: cardY },
+      end: { x: cardX + cardW - 48, y: cardY + cardH },
+      thickness: 0.7,
       color: COLORS.amberBorder,
     });
 
     (["a", "b"] as const).forEach((side) => {
       const slot = resolveSlotLabel(thirdPlaceMatch, side);
-      const rY = side === "a" ? cardY + tRowH : cardY;
-      page1.drawText(
-        fitText(slot.text, regular, 8, cardW - 56),
-        {
-          x: cardX + 8,
-          y: rY + (tRowH - 8) / 2 + 1,
-          size: 8,
-          font: slot.isWinner ? bold : regular,
-          color: slot.isPlaceholder ? COLORS.inkSecondary : COLORS.ink,
-        }
-      );
+      const rY = side === "a" ? cardY + cardH / 2 : cardY;
+      page1.drawText(fitText(slot.text, regular, 8.6, cardW - 64), {
+        x: cardX + 9,
+        y: rY + (cardH / 2 - 8.6) / 2 + 1,
+        size: 8.6,
+        font: slot.isWinner ? bold : regular,
+        color: slot.isPlaceholder ? COLORS.inkSecondary : COLORS.ink,
+      });
       if (thirdPlaceMatch.status === "completed") {
-        const sc =
+        const sc = String(
           side === "a"
             ? thirdPlaceMatch.team_a_score
-            : thirdPlaceMatch.team_b_score;
-        page1.drawText(String(sc), {
-          x: cardX + cardW - 21 - bold.widthOfTextAtSize(String(sc), 8) / 2,
-          y: rY + (tRowH - 8) / 2 + 1,
-          size: 8,
+            : thirdPlaceMatch.team_b_score
+        );
+        page1.drawText(sc, {
+          x: cardX + cardW - 24 - bold.widthOfTextAtSize(sc, 9) / 2,
+          y: rY + (cardH / 2 - 9) / 2 + 1,
+          size: 9,
           font: bold,
           color: COLORS.ink,
         });
@@ -725,9 +868,51 @@ export async function buildFixturePdf(
     });
   }
 
+  drawFooter(
+    page1,
+    fonts,
+    "BYE = Direct advance  |  SF-1 & SF-2 winners -> FINAL  |  SF-1 & SF-2 losers -> 3rd Place Playoff",
+    1
+  );
+
   // ========================================================================
-  // PAGE 2+: EASY-TO-READ MATCH ORDER & SCORE SHEET TABLE
+  // PAGE 2 — PRINTABLE MATCH SCHEDULE & OFFICIAL RESULT SHEET (STRICTLY 1 PAGE)
   // ========================================================================
+  const page2 = pdfDoc.addPage([PAGE_W, PAGE_H]);
+  const h2Bottom = drawPosterHeader(
+    page2,
+    fonts,
+    options,
+    "Match Schedule & Official Result Sheet"
+  );
+
+  let cursorY = h2Bottom - 10;
+
+  // UP-only start time strip (HS strictly omits all time info!)
+  if (options.category === "UP") {
+    page2.drawRectangle({
+      x: MARGIN_X,
+      y: cursorY - 22,
+      width: CONTENT_W,
+      height: 22,
+      color: COLORS.primaryTint,
+      borderColor: COLORS.primarySoft,
+      borderWidth: 0.9,
+    });
+    page2.drawText(
+      "UPPER PRIMARY SCHEDULE: Matches start at 9:00 AM. Follow the match order sequentially from Match M1 to the Final.",
+      {
+        x: MARGIN_X + 10,
+        y: cursorY - 14.5,
+        size: 8.6,
+        font: bold,
+        color: COLORS.primaryDark,
+      }
+    );
+    cursorY -= 29;
+  }
+
+  // Round 1 BYE summary box
   const byeTeams = r1Matches
     .filter((m) => m.status === "bye")
     .map((m) =>
@@ -735,157 +920,109 @@ export async function buildFixturePdf(
     )
     .filter(Boolean);
 
-  // Sort playable matches sequentially: R1 -> QF -> SF -> 3rd Place -> FINAL
-  const playableMatches = allMatches
-    .filter((m) => m.status !== "bye")
-    .sort((a, b) => {
-      const rank = (m: FixturePdfMatch) => {
-        if (m.match_stage === "third_place") return 98;
-        if (m.match_stage === "final") return 99;
-        return m.round_number;
-      };
-      const dr = rank(a) - rank(b);
-      if (dr !== 0) return dr;
-      return a.match_number - b.match_number;
-    });
-
-  // Table column geometry (NO Time column on HS; UP announces 9:00 AM cleanly in header + Match 1 note)
-  const tableCols = [
-    { key: "no", label: "#", w: 32 },
-    { key: "round", label: "Round", w: 98 },
-    { key: "code", label: "Code", w: 54 },
-    { key: "a", label: "Team A", w: 222 },
-    { key: "vs", label: "", w: 24 },
-    { key: "b", label: "Team B", w: 222 },
-    { key: "score", label: "Score / Result", w: PAGE_W - MARGIN_X * 2 - 652 },
-  ];
-
-  function createSchedulePage(isFirstSchedulePage: boolean): {
-    page: PDFPage;
-    cursorY: number;
-  } {
-    const p = pdfDoc.addPage([PAGE_W, PAGE_H]);
-    const bY = drawHeaderBanner(
-      p,
-      fonts,
-      options,
-      `${categoryLabel} - Match Schedule & Score Sheet`
-    );
-    let y = bY - 12;
-
-    if (isFirstSchedulePage) {
-      if (options.category === "UP") {
-        p.drawRectangle({
-          x: MARGIN_X,
-          y: y - 22,
-          width: PAGE_W - MARGIN_X * 2,
-          height: 22,
-          color: COLORS.primaryTint,
-          borderColor: COLORS.primarySoft,
-          borderWidth: 0.8,
-        });
-        p.drawText(
-          "UP Section Schedule: Matches start at 9:00 AM. Follow the sequential Match # order below.",
-          {
-            x: MARGIN_X + 10,
-            y: y - 14.5,
-            size: 8.5,
-            font: bold,
-            color: COLORS.primaryDark,
-          }
-        );
-        y -= 30;
-      }
-
-      if (byeTeams.length > 0) {
-        const byeText = `Teams with Round 1 BYE (Advance directly to Round 2): ${byeTeams.join("   |   ")}`;
-        const lines: string[] = [];
-        const maxW = PAGE_W - MARGIN_X * 2 - 20;
-        let current = "";
-        for (const word of byeText.split(" ")) {
-          const test = current ? `${current} ${word}` : word;
-          if (regular.widthOfTextAtSize(test, 7.6) <= maxW) {
-            current = test;
-          } else {
-            if (current) lines.push(current);
-            current = word;
-          }
-        }
+  if (byeTeams.length > 0) {
+    const byeLabel = `Round 1 BYE (Direct Advance to Round 2):  ${byeTeams.join("   •   ")}`;
+    const maxW = CONTENT_W - 20;
+    const lines: string[] = [];
+    let current = "";
+    for (const word of byeLabel.split(" ")) {
+      const test = current ? `${current} ${word}` : word;
+      if (regular.widthOfTextAtSize(test, 7.6) <= maxW) {
+        current = test;
+      } else {
         if (current) lines.push(current);
-
-        const boxHeight = Math.max(24, lines.length * 11 + 10);
-        p.drawRectangle({
-          x: MARGIN_X,
-          y: y - boxHeight,
-          width: PAGE_W - MARGIN_X * 2,
-          height: boxHeight,
-          color: COLORS.amberTint,
-          borderColor: COLORS.amberBorder,
-          borderWidth: 0.8,
-        });
-        lines.forEach((ln, idx) => {
-          p.drawText(ln, {
-            x: MARGIN_X + 10,
-            y: y - 13 - idx * 11,
-            size: 7.6,
-            font: idx === 0 ? bold : regular,
-            color: COLORS.ink,
-          });
-        });
-        y -= boxHeight + 10;
+        current = word;
       }
     }
+    if (current) lines.push(current);
 
-    // Table header row
-    const thH = 22;
-    let cx = MARGIN_X;
-    p.drawRectangle({
+    const byeBoxH = Math.max(22, lines.length * 10.5 + 9);
+    page2.drawRectangle({
       x: MARGIN_X,
-      y: y - thH,
-      width: PAGE_W - MARGIN_X * 2,
-      height: thH,
-      color: COLORS.ink,
+      y: cursorY - byeBoxH,
+      width: CONTENT_W,
+      height: byeBoxH,
+      color: COLORS.amberTint,
+      borderColor: COLORS.amberBorder,
+      borderWidth: 0.8,
     });
-    for (const col of tableCols) {
-      if (col.label) {
-        const textW = bold.widthOfTextAtSize(col.label, 8);
-        const tx =
-          col.key === "no" || col.key === "code" || col.key === "score"
-            ? cx + (col.w - textW) / 2
-            : cx + 7;
-        p.drawText(col.label, {
-          x: tx,
-          y: y - 14.5,
-          size: 8,
-          font: bold,
-          color: COLORS.white,
-        });
-      }
-      cx += col.w;
-    }
-
-    return { page: p, cursorY: y - thH };
+    lines.forEach((ln, idx) => {
+      page2.drawText(safeText(ln), {
+        x: MARGIN_X + 10,
+        y: cursorY - 12.5 - idx * 10.5,
+        size: 7.6,
+        font: idx === 0 ? bold : regular,
+        color: COLORS.ink,
+      });
+    });
+    cursorY -= byeBoxH + 10;
   }
 
-  let { page: sPage, cursorY } = createSchedulePage(true);
-  const rowHeight = 25;
+  // Clean aligned full-width table spanning exact CONTENT_W (793.89pt)
+  const cols = [
+    { key: "match", label: "Match", w: 62 },
+    { key: "round", label: "Round / Stage", w: 112 },
+    { key: "teamA", label: "Team A", w: 200 },
+    { key: "vs", label: "", w: 24 },
+    { key: "teamB", label: "Team B", w: 200 },
+    { key: "score", label: "Score (A - B)", w: 86 },
+    { key: "winner", label: "Winner", w: CONTENT_W - 684 },
+  ];
+
+  // Table header
+  const thH = 24;
+  page2.drawRectangle({
+    x: MARGIN_X,
+    y: cursorY - thH,
+    width: CONTENT_W,
+    height: thH,
+    color: COLORS.ink,
+  });
+
+  let hx = MARGIN_X;
+  for (const col of cols) {
+    if (col.label) {
+      const tw = bold.widthOfTextAtSize(col.label, 8.2);
+      const tx =
+        col.key === "match" || col.key === "score"
+          ? hx + (col.w - tw) / 2
+          : hx + 8;
+      page2.drawText(col.label, {
+        x: tx,
+        y: cursorY - 15.5,
+        size: 8.2,
+        font: bold,
+        color: COLORS.white,
+      });
+    }
+    hx += col.w;
+  }
+  cursorY -= thH;
+
+  // Dynamic row height guarantees ALL matches stay on Page 2 (Total = EXACTLY 2 PAGES!)
+  const footerReserveY = 74; // space for signature + venue + footer
+  const availableTableH = Math.max(120, cursorY - footerReserveY);
+  const rowCount = Math.max(1, playableMatches.length);
+  const rowH = Math.min(44, Math.max(12.5, availableTableH / rowCount));
+  const rowFont = rowH >= 32 ? 8.8 : rowH >= 24 ? 8.2 : rowH >= 18 ? 7.4 : 6.4;
+  const subFont = Math.max(5.5, rowFont - 1.4);
 
   playableMatches.forEach((match, idx) => {
-    if (cursorY - rowHeight < 38) {
-      const next = createSchedulePage(false);
-      sPage = next.page;
-      cursorY = next.cursorY;
-    }
-
-    const rY = cursorY - rowHeight;
+    const rY = cursorY - rowH;
     const isFinal = match.match_stage === "final";
     const isThird = match.match_stage === "third_place";
+    const isDone = match.status === "completed";
+    const code = getShortCode(match, maxRound);
+    const roundText = getRoundShortLabel(match, maxRound);
+    const slotA = resolveSlotLabel(match, "a");
+    const slotB = resolveSlotLabel(match, "b");
 
-    sPage.drawRectangle({
+    // Row background
+    page2.drawRectangle({
       x: MARGIN_X,
       y: rY,
-      width: PAGE_W - MARGIN_X * 2,
-      height: rowHeight,
+      width: CONTENT_W,
+      height: rowH,
       color: isFinal
         ? COLORS.primaryTint
         : isThird
@@ -893,99 +1030,163 @@ export async function buildFixturePdf(
           : idx % 2 === 1
             ? COLORS.surfaceSubtle
             : COLORS.white,
-      borderColor: COLORS.line,
-      borderWidth: 0.5,
+      borderColor: isFinal
+        ? COLORS.primary
+        : isThird
+          ? COLORS.amberBorder
+          : COLORS.border,
+      borderWidth: isFinal ? 0.9 : 0.55,
     });
 
-    const slotA = resolveSlotLabel(match, "a");
-    const slotB = resolveSlotLabel(match, "b");
-    const code = getShortCode(match, maxRound);
-    const roundText = getRoundShortLabel(match, maxRound);
-
-    let scoreLabel = "_____  -  _____";
-    if (match.status === "completed") {
-      const pens =
-        match.team_a_penalties !== null && match.team_b_penalties !== null
-          ? ` (P ${match.team_a_penalties}-${match.team_b_penalties})`
-          : "";
-      scoreLabel = `${match.team_a_score} - ${match.team_b_score}${pens}`;
-    } else if (options.category === "UP" && idx === 0) {
-      scoreLabel = "Starts 9:00 AM";
-    }
+    // Vertical column separators for crisp grid alignment
+    let lx = MARGIN_X;
+    cols.forEach((col, cIdx) => {
+      if (cIdx > 0 && col.key !== "vs" && col.key !== "teamB") {
+        page2.drawLine({
+          start: { x: lx, y: rY },
+          end: { x: lx, y: rY + rowH },
+          thickness: 0.45,
+          color: COLORS.border,
+        });
+      }
+      lx += col.w;
+    });
 
     let cx = MARGIN_X;
-    for (const col of tableCols) {
-      if (col.key === "no") {
-        const val = String(idx + 1);
-        sPage.drawText(val, {
-          x: cx + (col.w - bold.widthOfTextAtSize(val, 8.2)) / 2,
-          y: rY + 8.5,
-          size: 8.2,
+    for (const col of cols) {
+      if (col.key === "match") {
+        const mLabel = `M${idx + 1}`;
+        const mw = bold.widthOfTextAtSize(mLabel, rowFont + 0.4);
+        page2.drawText(mLabel, {
+          x: cx + (col.w - mw) / 2,
+          y: rY + (rowH >= 24 ? rowH * 0.54 : (rowH - rowFont) / 2 + 1),
+          size: rowFont + 0.4,
           font: bold,
-          color: COLORS.ink,
-        });
-      } else if (col.key === "round") {
-        sPage.drawText(fitText(roundText, bold, 7.6, col.w - 10), {
-          x: cx + 7,
-          y: rY + 9,
-          size: 7.6,
-          font: isFinal || isThird ? bold : regular,
           color: isFinal ? COLORS.primaryDark : isThird ? COLORS.amber : COLORS.ink,
         });
-      } else if (col.key === "code") {
-        sPage.drawText(code, {
-          x: cx + (col.w - bold.widthOfTextAtSize(code, 7.5)) / 2,
-          y: rY + 9,
-          size: 7.5,
-          font: bold,
-          color: COLORS.inkSecondary,
+        if (rowH >= 24) {
+          const cw = regular.widthOfTextAtSize(code, subFont);
+          page2.drawText(code, {
+            x: cx + (col.w - cw) / 2,
+            y: rY + rowH * 0.21,
+            size: subFont,
+            font: regular,
+            color: COLORS.inkSecondary,
+          });
+        }
+      } else if (col.key === "round") {
+        const showUpStart = options.category === "UP" && idx === 0 && rowH >= 22;
+        page2.drawText(fitText(roundText, bold, rowFont, col.w - 12), {
+          x: cx + 8,
+          y: showUpStart ? rY + rowH * 0.56 : rY + (rowH - rowFont) / 2 + 1,
+          size: rowFont,
+          font: isFinal || isThird ? bold : regular,
+          color: isFinal
+            ? COLORS.primaryDark
+            : isThird
+              ? COLORS.amber
+              : COLORS.ink,
         });
-      } else if (col.key === "a") {
-        sPage.drawText(
-          fitText(slotA.text, slotA.isWinner ? bold : regular, 8, col.w - 12),
+        if (showUpStart) {
+          page2.drawText("Starts 9:00 AM", {
+            x: cx + 8,
+            y: rY + rowH * 0.2,
+            size: subFont,
+            font: bold,
+            color: COLORS.primary,
+          });
+        }
+      } else if (col.key === "teamA") {
+        page2.drawText(
+          fitText(slotA.text, slotA.isWinner ? bold : regular, rowFont, col.w - 14),
           {
-            x: cx + 7,
-            y: rY + 9,
-            size: 8,
+            x: cx + 8,
+            y: rY + (rowH - rowFont) / 2 + 1,
+            size: rowFont,
             font: slotA.isWinner ? bold : regular,
             color: slotA.isPlaceholder ? COLORS.inkSecondary : COLORS.ink,
           }
         );
       } else if (col.key === "vs") {
         const vs = "vs";
-        sPage.drawText(vs, {
-          x: cx + (col.w - regular.widthOfTextAtSize(vs, 7.5)) / 2,
-          y: rY + 9,
-          size: 7.5,
-          font: regular,
+        page2.drawText(vs, {
+          x: cx + (col.w - regular.widthOfTextAtSize(vs, subFont + 0.5)) / 2,
+          y: rY + (rowH - subFont) / 2 + 1,
+          size: subFont + 0.5,
+          font: bold,
           color: COLORS.muted,
         });
-      } else if (col.key === "b") {
-        sPage.drawText(
-          fitText(slotB.text, slotB.isWinner ? bold : regular, 8, col.w - 12),
+      } else if (col.key === "teamB") {
+        page2.drawText(
+          fitText(slotB.text, slotB.isWinner ? bold : regular, rowFont, col.w - 14),
           {
-            x: cx + 7,
-            y: rY + 9,
-            size: 8,
+            x: cx + 8,
+            y: rY + (rowH - rowFont) / 2 + 1,
+            size: rowFont,
             font: slotB.isWinner ? bold : regular,
             color: slotB.isPlaceholder ? COLORS.inkSecondary : COLORS.ink,
           }
         );
       } else if (col.key === "score") {
-        const isStartTag = options.category === "UP" && idx === 0 && match.status !== "completed";
-        const fnt = isStartTag || match.status === "completed" ? bold : regular;
-        const sz = isStartTag ? 7.6 : 8;
-        sPage.drawText(scoreLabel, {
-          x: cx + (col.w - fnt.widthOfTextAtSize(scoreLabel, sz)) / 2,
-          y: rY + 9,
-          size: sz,
-          font: fnt,
-          color: isStartTag
-            ? COLORS.primaryDark
-            : match.status === "completed"
-              ? COLORS.success
-              : COLORS.inkSecondary,
-        });
+        // Real pen-friendly score boxes [   ] - [   ] (ALWAYS blank for unplayed matches!)
+        if (isDone) {
+          const pens =
+            match.team_a_penalties !== null && match.team_b_penalties !== null
+              ? ` (P ${match.team_a_penalties}-${match.team_b_penalties})`
+              : "";
+          const sc = `${match.team_a_score} - ${match.team_b_score}${pens}`;
+          page2.drawText(sc, {
+            x: cx + (col.w - bold.widthOfTextAtSize(sc, rowFont)) / 2,
+            y: rY + (rowH - rowFont) / 2 + 1,
+            size: rowFont,
+            font: bold,
+            color: COLORS.success,
+          });
+        } else {
+          const sbW = 28;
+          const sbH = Math.min(22, Math.max(9.5, rowH - 8));
+          const sbY = rY + (rowH - sbH) / 2;
+          const leftBoxX = cx + (col.w - (sbW * 2 + 14)) / 2;
+          const rightBoxX = leftBoxX + sbW + 14;
+          page2.drawRectangle({
+            x: leftBoxX,
+            y: sbY,
+            width: sbW,
+            height: sbH,
+            color: COLORS.white,
+            borderColor: COLORS.borderStrong,
+            borderWidth: 0.7,
+          });
+          page2.drawText("-", {
+            x: leftBoxX + sbW + 5.2,
+            y: rY + (rowH - rowFont) / 2 + 1,
+            size: rowFont,
+            font: bold,
+            color: COLORS.inkSecondary,
+          });
+          page2.drawRectangle({
+            x: rightBoxX,
+            y: sbY,
+            width: sbW,
+            height: sbH,
+            color: COLORS.white,
+            borderColor: COLORS.borderStrong,
+            borderWidth: 0.7,
+          });
+        }
+      } else if (col.key === "winner") {
+        if (isDone && match.winner_name) {
+          page2.drawText(
+            fitText(match.winner_name, bold, Math.max(6, rowFont - 0.5), col.w - 14),
+            {
+              x: cx + 7,
+              y: rY + (rowH - rowFont) / 2 + 1,
+              size: Math.max(6, rowFont - 0.5),
+              font: bold,
+              color: COLORS.success,
+            }
+          );
+        }
       }
       cx += col.w;
     }
@@ -993,37 +1194,36 @@ export async function buildFixturePdf(
     cursorY = rY;
   });
 
-  // Add subtle signature/notes line at the bottom if room allows
-  if (cursorY - 56 >= 38) {
-    const noteY = cursorY - 38;
-    sPage.drawText(
-      "Note: Winners advance automatically in the knockout bracket. Semi-final winners play the Final; Semi-final losers play the 3rd Place Playoff.",
-      {
-        x: MARGIN_X,
-        y: noteY + 14,
-        size: 7.5,
-        font: regular,
-        color: COLORS.inkSecondary,
-      }
-    );
-    sPage.drawText("Match Coordinator Signature: ___________________________", {
-      x: MARGIN_X,
-      y: noteY - 6,
-      size: 8,
-      font: bold,
-      color: COLORS.ink,
-    });
-  }
-
-  // Stamp footers on all pages
-  const pages = pdfDoc.getPages();
-  pages.forEach((p, idx) => {
-    const left =
-      idx === 0
-        ? "BYE = Direct advance  |  SF-1 & SF-2 winners go to FINAL  |  SF-1 & SF-2 losers go to 3rd Place Playoff"
-        : `${options.tournamentName} ${options.tournamentYear}  |  ${categoryLabel}${options.category === "UP" ? "  |  Starts 9:00 AM" : ""}`;
-    drawFooter(p, fonts, left, idx + 1, pages.length);
+  // Official Sign-off Strip anchored cleanly at bottom above footer
+  const signY = 38;
+  page2.drawText("Match Coordinator Signature: ____________________________", {
+    x: MARGIN_X,
+    y: signY + 6,
+    size: 8.2,
+    font: bold,
+    color: COLORS.ink,
   });
+  page2.drawText("Ground / Venue: _______________________", {
+    x: MARGIN_X + 340,
+    y: signY + 6,
+    size: 8.2,
+    font: bold,
+    color: COLORS.ink,
+  });
+  page2.drawText("Date: __________________", {
+    x: PAGE_W - MARGIN_X - 135,
+    y: signY + 6,
+    size: 8.2,
+    font: bold,
+    color: COLORS.ink,
+  });
+
+  drawFooter(
+    page2,
+    fonts,
+    `${options.tournamentName} ${options.tournamentYear}  |  ${categoryLabel}${options.category === "UP" ? "  |  Starts 9:00 AM" : ""}`,
+    2
+  );
 
   return pdfDoc.save();
 }

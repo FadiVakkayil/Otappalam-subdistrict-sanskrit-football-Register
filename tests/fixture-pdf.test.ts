@@ -74,7 +74,7 @@ describe("Fixture PDF Generator", () => {
     expect(doc.getPageCount()).toBe(2);
   });
 
-  it("paginates cleanly for a 23-team UP bracket", async () => {
+  it("keeps even a 23-team UP bracket strictly on 2 pages (diagram + table)", async () => {
     const bytes = await buildFixturePdf({
       category: "UP",
       tournamentName: "Sanskrit Football Tournament",
@@ -82,6 +82,6 @@ describe("Fixture PDF Generator", () => {
       matches: toPdfMatches("UP", 23),
     });
     const doc = await PDFDocument.load(bytes);
-    expect(doc.getPageCount()).toBeGreaterThanOrEqual(2);
+    expect(doc.getPageCount()).toBe(2);
   });
 });
