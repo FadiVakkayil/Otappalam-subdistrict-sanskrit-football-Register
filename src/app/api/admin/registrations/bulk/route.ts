@@ -4,10 +4,17 @@ import { verifySameOrigin } from "@/lib/security/csrf";
 import { requireAdminApi, writeAuditLog } from "@/lib/security/auth-guard";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
-const bulkSchema = z.object({
+const bulkStatusSchema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(200),
   status: z.enum(["pending", "approved", "rejected"]),
 });
+
+const bulkPaymentSchema = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(200),
+  payment_status: z.enum(["paid", "unpaid"]),
+});
+
+const bulkSchema = z.union([bulkStatusSchema, bulkPaymentSchema]);
 
 export async function POST(request: Request) {
   const csrfError = verifySameOrigin(request);
@@ -34,9 +41,59 @@ export async function POST(request: Request) {
     );
   }
 
-  const { ids, status } = parsed.data;
   const supabase = getSupabaseAdmin();
 
+  if ("payment_status" in parsed.data) {
+    const { ids, payment_status } = parsed.data;
+    const paidAt = payment_status === "paid" ? new Date().toISOString() : null;
+
+    const { data: updated, error } = await supabase
+      .from("registrations")
+      .update({ payment_status, paid_at: paidAt })
+      .in("id", ids)
+      .select("id");
+
+    if (error) {
+      if (
+        error.code === "42703" ||
+        error.code === "PGRST204" ||
+        error.message?.includes("payment_status")
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Payment tracking is not enabled in the database yet. Run supabase/migrations/0004_payment_status.sql in Supabase SQL Editor first.",
+          },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json(
+        { error: "Bulk payment update failed." },
+        { status: 500 }
+      );
+    }
+
+    await writeAuditLog({
+      adminUserId: admin.id,
+      action: `registrations.bulk_payment_${payment_status}`,
+      entityType: "registration",
+      metadata: {
+        count: updated?.length ?? 0,
+        payment_status,
+        paid_at: paidAt,
+        ids: ids.slice(0, 20),
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      count: updated?.length ?? 0,
+      payment_status,
+      paid_at: paidAt,
+    });
+  }
+
+  const { ids, status } = parsed.data;
   const { data: updated, error } = await supabase
     .from("registrations")
     .update({ status })

@@ -1,5 +1,6 @@
 export type TournamentCategory = "UP" | "HS";
 export type RegistrationStatus = "pending" | "approved" | "rejected";
+export type PaymentStatus = "paid" | "unpaid";
 export type PlayerType = "starting" | "substitute";
 export type AdminRole = "super_admin" | "admin" | "scorekeeper";
 export type MatchStatus = "scheduled" | "live" | "paused" | "completed" | "bye";
@@ -37,6 +38,8 @@ export interface Registration {
   escorting_teacher_name: string;
   escorting_teacher_phone: string;
   status: RegistrationStatus;
+  payment_status?: PaymentStatus;
+  paid_at?: string | null;
   terms_accepted: boolean;
   submitted_at: string;
   created_at: string;

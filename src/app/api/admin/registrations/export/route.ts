@@ -42,6 +42,8 @@ export async function GET(request: Request) {
     "Category",
     "School Name",
     "Status",
+    "Payment Status",
+    "Paid At",
     "Escorting Teacher",
     "Teacher Phone",
     "Submitted At",
@@ -67,12 +69,17 @@ export async function GET(request: Request) {
       return a.shirt_order - b.shirt_order;
     });
 
+    const payLabel = reg.payment_status === "paid" ? "Paid" : "Not Paid";
+    const paidAtLabel = reg.paid_at ? formatDateTime(reg.paid_at) : "";
+
     if (players.length === 0) {
       rows.push([
         reg.registration_number,
         reg.category,
         schoolName,
         reg.status,
+        payLabel,
+        paidAtLabel,
         reg.escorting_teacher_name,
         reg.escorting_teacher_phone,
         formatDateTime(reg.submitted_at),
@@ -96,6 +103,8 @@ export async function GET(request: Request) {
           reg.category,
           schoolName,
           reg.status,
+          payLabel,
+          paidAtLabel,
           reg.escorting_teacher_name,
           reg.escorting_teacher_phone,
           formatDateTime(reg.submitted_at),

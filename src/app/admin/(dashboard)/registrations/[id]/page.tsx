@@ -3,7 +3,12 @@ import { requireAdminPage } from "@/lib/security/auth-guard";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { getTournamentSettings } from "@/lib/supabase/queries";
 import { RegistrationDetailClient } from "@/components/admin/registration-detail-client";
-import type { Player, RegistrationStatus, TournamentCategory } from "@/lib/types/database";
+import type {
+  PaymentStatus,
+  Player,
+  RegistrationStatus,
+  TournamentCategory,
+} from "@/lib/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +55,12 @@ export default async function AdminRegistrationDetailPage({
         escorting_teacher_name: reg.escorting_teacher_name,
         escorting_teacher_phone: reg.escorting_teacher_phone,
         status: reg.status as RegistrationStatus,
+        payment_status: (reg.payment_status === "paid"
+          ? "paid"
+          : "unpaid") as PaymentStatus,
+        paid_at: reg.paid_at ?? null,
         submitted_at: reg.submitted_at,
+        paymentTrackingReady: "payment_status" in reg,
         tournamentName: settings.tournament_name,
         tournamentYear: settings.tournament_year,
         players: (players ?? []) as Player[],

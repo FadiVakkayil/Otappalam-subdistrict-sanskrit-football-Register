@@ -1,6 +1,11 @@
 import React from "react";
 import { Badge } from "@/components/ui/badge";
-import type { MatchStatus, RegistrationStatus, TournamentCategory } from "@/lib/types/database";
+import type {
+  MatchStatus,
+  PaymentStatus,
+  RegistrationStatus,
+  TournamentCategory,
+} from "@/lib/types/database";
 
 export function CategoryBadge({
   category,
@@ -36,6 +41,13 @@ export function RegistrationStatusBadge({
     default:
       return <Badge variant="warning">Pending</Badge>;
   }
+}
+
+export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
+  if (status === "paid") {
+    return <Badge variant="success">Paid</Badge>;
+  }
+  return <Badge variant="error">Not Paid</Badge>;
 }
 
 export function MatchStatusBadge({ status }: { status: MatchStatus }) {

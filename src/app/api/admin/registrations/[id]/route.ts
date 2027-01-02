@@ -4,6 +4,7 @@ import { requireAdminApi, writeAuditLog } from "@/lib/security/auth-guard";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import {
   createAdminRegistrationUpdateSchema,
+  paymentStatusSchema,
   registrationStatusSchema,
 } from "@/lib/validation/admin";
 import type { TournamentCategory } from "@/lib/types/database";
@@ -72,6 +73,61 @@ export async function PATCH(
 
   // Fast path: status-only toggle (Approve / Reject / Pending)
   const raw = body as Record<string, unknown>;
+  if (raw && Object.keys(raw).length === 1 && "payment_status" in raw) {
+    const parsedPayment = paymentStatusSchema.safeParse(raw.payment_status);
+    if (!parsedPayment.success) {
+      return NextResponse.json(
+        { error: "Invalid payment status." },
+        { status: 400 }
+      );
+    }
+
+    const paidAt =
+      parsedPayment.data === "paid" ? new Date().toISOString() : null;
+    const { error: payErr } = await supabase
+      .from("registrations")
+      .update({ payment_status: parsedPayment.data, paid_at: paidAt })
+      .eq("id", id);
+
+    if (payErr) {
+      if (
+        payErr.code === "42703" ||
+        payErr.code === "PGRST204" ||
+        payErr.message?.includes("payment_status")
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Payment tracking is not enabled in the database yet. Run supabase/migrations/0004_payment_status.sql in Supabase SQL Editor first.",
+          },
+          { status: 409 }
+        );
+      }
+      return NextResponse.json(
+        { error: "Could not update payment status." },
+        { status: 500 }
+      );
+    }
+
+    await writeAuditLog({
+      adminUserId: admin.id,
+      action: `registration.payment_${parsedPayment.data}`,
+      entityType: "registration",
+      entityId: id,
+      metadata: {
+        registration_number: existing.registration_number,
+        payment_status: parsedPayment.data,
+        paid_at: paidAt,
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      payment_status: parsedPayment.data,
+      paid_at: paidAt,
+    });
+  }
+
   if (raw && Object.keys(raw).length === 1 && "status" in raw) {
     const parsedStatus = registrationStatusSchema.safeParse(raw.status);
     if (!parsedStatus.success) {

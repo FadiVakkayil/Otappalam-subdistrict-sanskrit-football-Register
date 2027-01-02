@@ -69,6 +69,8 @@ export const registrationStatusSchema = z.enum([
   "rejected",
 ]);
 
+export const paymentStatusSchema = z.enum(["paid", "unpaid"]);
+
 export function createAdminRegistrationUpdateSchema(category: TournamentCategory) {
   const allowedClasses = ELIGIBLE_CLASSES[category];
   return z

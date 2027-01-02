@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Edit3,
+  IndianRupee,
   Loader2,
   Phone,
   Plus,
@@ -48,6 +49,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   CategoryBadge,
+  PaymentStatusBadge,
   RegistrationStatusBadge,
 } from "@/components/brand/category-badge";
 import { BrandLogo } from "@/components/brand/brand-logo";
@@ -59,6 +61,7 @@ import {
 import { formatDateTime, formatPhoneDisplay } from "@/lib/utils";
 import type {
   AdminRole,
+  PaymentStatus,
   Player,
   RegistrationStatus,
   TournamentCategory,
@@ -72,6 +75,9 @@ interface DetailData {
   escorting_teacher_name: string;
   escorting_teacher_phone: string;
   status: RegistrationStatus;
+  payment_status: PaymentStatus;
+  paid_at: string | null;
+  paymentTrackingReady?: boolean;
   submitted_at: string;
   tournamentName: string;
   tournamentYear: number;
@@ -128,6 +134,37 @@ export function RegistrationDetailClient({
       }))
     );
     setEditOpen(true);
+  }
+
+  async function handlePaymentToggle() {
+    const nextPayment: PaymentStatus =
+      record.payment_status === "paid" ? "unpaid" : "paid";
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/registrations/${record.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payment_status: nextPayment }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Failed to update payment status.");
+        return;
+      }
+      setRecord((prev) => ({
+        ...prev,
+        payment_status: nextPayment,
+        paid_at: json.paid_at ?? null,
+      }));
+      toast.success(
+        nextPayment === "paid" ? "Marked as Paid." : "Marked as Not Paid."
+      );
+      router.refresh();
+    } catch {
+      toast.error("Network error.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleStatusChange(nextStatus: RegistrationStatus) {
@@ -243,6 +280,15 @@ export function RegistrationDetailClient({
           </Button>
           {canMutate && (
             <>
+              <Button
+                variant={record.payment_status === "paid" ? "outline" : "secondary"}
+                size="sm"
+                disabled={busy || record.paymentTrackingReady === false}
+                onClick={handlePaymentToggle}
+              >
+                <IndianRupee className="h-4 w-4" aria-hidden="true" />
+                {record.payment_status === "paid" ? "Mark Unpaid" : "Mark Paid"}
+              </Button>
               <Button variant="secondary" size="sm" onClick={openEdit}>
                 <Edit3 className="h-4 w-4" aria-hidden="true" />
                 Edit Details
@@ -294,6 +340,7 @@ export function RegistrationDetailClient({
                 <div className="flex flex-wrap items-center gap-2 mb-1.5">
                   <CategoryBadge category={record.category} />
                   <RegistrationStatusBadge status={record.status} />
+                  <PaymentStatusBadge status={record.payment_status} />
                 </div>
                 <CardTitle className="text-xl sm:text-2xl">
                   {record.school_name}
@@ -315,7 +362,7 @@ export function RegistrationDetailClient({
         </CardHeader>
 
         <CardContent className="pt-6 space-y-6">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-line bg-surface-subtle/60 p-4">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
                 <UserCheck className="h-3.5 w-3.5 text-brand-primary" />
@@ -333,6 +380,20 @@ export function RegistrationDetailClient({
               <p className="mt-1 font-mono font-bold text-ink">
                 {formatPhoneDisplay(record.escorting_teacher_phone)}
               </p>
+            </div>
+            <div className="rounded-xl border border-line bg-surface-subtle/60 p-4">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-secondary">
+                <IndianRupee className="h-3.5 w-3.5 text-brand-primary" />
+                Payment Status
+              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                <PaymentStatusBadge status={record.payment_status} />
+                {record.paid_at && (
+                  <span className="text-[11px] text-ink-secondary">
+                    {formatDateTime(record.paid_at)}
+                  </span>
+                )}
+              </div>
             </div>
             <div className="rounded-xl border border-line bg-surface-subtle/60 p-4">
               <p className="text-xs font-semibold text-ink-secondary">

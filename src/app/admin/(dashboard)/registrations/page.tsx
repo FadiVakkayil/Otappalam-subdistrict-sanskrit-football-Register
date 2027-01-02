@@ -5,7 +5,11 @@ import {
   type MissingSchoolItem,
   type RegistrationRowItem,
 } from "@/components/admin/registrations-table";
-import type { RegistrationStatus, TournamentCategory } from "@/lib/types/database";
+import type {
+  PaymentStatus,
+  RegistrationStatus,
+  TournamentCategory,
+} from "@/lib/types/database";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +20,7 @@ export default async function AdminRegistrationsPage() {
   const [{ data }, { data: schools }] = await Promise.all([
     supabase
       .from("registrations")
-      .select(
-        "id, school_id, registration_number, category, escorting_teacher_name, escorting_teacher_phone, status, submitted_at, schools(name), players(player_type)"
-      )
+      .select("*, schools(name), players(player_type)")
       .order("submitted_at", { ascending: false }),
     supabase
       .from("schools")
@@ -27,6 +29,9 @@ export default async function AdminRegistrationsPage() {
       .order("category", { ascending: true })
       .order("name", { ascending: true }),
   ]);
+
+  const paymentTrackingReady =
+    !data || data.length === 0 ? true : "payment_status" in data[0];
 
   const activeRegKeys = new Set<string>();
   const rows: RegistrationRowItem[] = (data ?? []).map((reg) => {
@@ -47,6 +52,10 @@ export default async function AdminRegistrationsPage() {
       escorting_teacher_name: reg.escorting_teacher_name,
       escorting_teacher_phone: reg.escorting_teacher_phone,
       status: reg.status as RegistrationStatus,
+      payment_status: (reg.payment_status === "paid"
+        ? "paid"
+        : "unpaid") as PaymentStatus,
+      paid_at: reg.paid_at ?? null,
       submitted_at: reg.submitted_at,
       starting_count: players.filter((p) => p.player_type === "starting").length,
       substitute_count: players.filter((p) => p.player_type === "substitute").length,
@@ -66,6 +75,7 @@ export default async function AdminRegistrationsPage() {
       initialRows={rows}
       missingSchools={missingSchools}
       adminRole={admin.role}
+      paymentTrackingReady={paymentTrackingReady}
     />
   );
 }

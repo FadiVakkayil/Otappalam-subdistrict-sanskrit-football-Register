@@ -42,7 +42,7 @@ export default async function AdminOverviewPage() {
     supabase.from("schools").select("id, category, is_active"),
     supabase
       .from("registrations")
-      .select("id, registration_number, category, status, submitted_at, escorting_teacher_name, schools(name)")
+      .select("*, schools(name)")
       .order("submitted_at", { ascending: false }),
     supabase.from("players").select("id, registration_id, player_type"),
     supabase.from("matches").select("id, status, category"),
@@ -68,6 +68,8 @@ export default async function AdminOverviewPage() {
   const pendingRegs = regs.filter((r) => r.status === "pending");
   const approvedRegs = regs.filter((r) => r.status === "approved");
   const rejectedRegs = regs.filter((r) => r.status === "rejected");
+  const paidCount = regs.filter((r) => r.payment_status === "paid").length;
+  const unpaidCount = regs.length - paidCount;
 
   const totalStarting = allPlayers.filter((p) => p.player_type === "starting").length;
   const totalSubs = allPlayers.filter((p) => p.player_type === "substitute").length;
@@ -292,6 +294,11 @@ export default async function AdminOverviewPage() {
           </div>
           <p className="mt-2 text-[11px] font-medium text-ink-secondary">
             {approvedRegs.length} approved · {pendingRegs.length} pending
+          </p>
+          <p className="mt-0.5 text-[11px] font-semibold">
+            <span className="text-success">{paidCount} paid</span>
+            <span className="text-ink-muted"> · </span>
+            <span className="text-error">{unpaidCount} unpaid</span>
           </p>
         </Card>
 

@@ -4,11 +4,13 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   CheckCheck,
   CheckCircle2,
   Download,
   ExternalLink,
   Eye,
+  IndianRupee,
   Loader2,
   Phone,
   RotateCcw,
@@ -57,11 +59,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   CategoryBadge,
+  PaymentStatusBadge,
   RegistrationStatusBadge,
 } from "@/components/brand/category-badge";
 import { formatDateOnly, formatDateTime, formatPhoneDisplay } from "@/lib/utils";
 import type {
   AdminRole,
+  PaymentStatus,
   Player,
   RegistrationStatus,
   TournamentCategory,
@@ -75,6 +79,8 @@ export interface RegistrationRowItem {
   escorting_teacher_name: string;
   escorting_teacher_phone: string;
   status: RegistrationStatus;
+  payment_status: PaymentStatus;
+  paid_at: string | null;
   submitted_at: string;
   starting_count: number;
   substitute_count: number;
@@ -90,10 +96,12 @@ export function RegistrationsTable({
   initialRows,
   missingSchools,
   adminRole,
+  paymentTrackingReady = true,
 }: {
   initialRows: RegistrationRowItem[];
   missingSchools: MissingSchoolItem[];
   adminRole: AdminRole;
+  paymentTrackingReady?: boolean;
 }) {
   const router = useRouter();
   const canMutate = adminRole === "super_admin" || adminRole === "admin";
@@ -102,11 +110,13 @@ export function RegistrationsTable({
   const [tab, setTab] = useState<"ALL" | TournamentCategory | "MISSING">("ALL");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | RegistrationStatus>("ALL");
+  const [paymentFilter, setPaymentFilter] = useState<"ALL" | PaymentStatus>("ALL");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "school" | "players">(
     "school"
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [payBusyId, setPayBusyId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<RegistrationRowItem | null>(
     null
@@ -123,6 +133,7 @@ export function RegistrationsTable({
     const list = rows.filter((r) => {
       if (tab !== "ALL" && r.category !== tab) return false;
       if (statusFilter !== "ALL" && r.status !== statusFilter) return false;
+      if (paymentFilter !== "ALL" && r.payment_status !== paymentFilter) return false;
       if (q) {
         const hay = `${r.school_name} ${r.registration_number} ${r.escorting_teacher_name} ${r.escorting_teacher_phone}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -146,7 +157,7 @@ export function RegistrationsTable({
       }
       return a.school_name.localeCompare(b.school_name);
     });
-  }, [rows, tab, statusFilter, search, sortBy]);
+  }, [rows, tab, statusFilter, paymentFilter, search, sortBy]);
 
   const filteredPendingIds = useMemo(
     () => filtered.filter((r) => r.status === "pending").map((r) => r.id),
@@ -215,6 +226,74 @@ export function RegistrationsTable({
     }
   }
 
+  async function updatePaymentStatus(id: string, payment_status: PaymentStatus) {
+    setPayBusyId(id);
+    try {
+      const res = await fetch(`/api/admin/registrations/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ payment_status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || "Could not update payment status.");
+        return;
+      }
+      const paidAt = data.paid_at ?? null;
+      setRows((prev) =>
+        prev.map((r) =>
+          r.id === id ? { ...r, payment_status, paid_at: paidAt } : r
+        )
+      );
+      if (previewRow?.id === id) {
+        setPreviewRow((prev) =>
+          prev ? { ...prev, payment_status, paid_at: paidAt } : null
+        );
+      }
+      toast.success(
+        payment_status === "paid" ? "Marked as Paid." : "Marked as Not Paid."
+      );
+      router.refresh();
+    } catch {
+      toast.error("Network error.");
+    } finally {
+      setPayBusyId(null);
+    }
+  }
+
+  async function runBulkPayment(ids: string[], payment_status: PaymentStatus) {
+    if (ids.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/admin/registrations/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids, payment_status }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || "Bulk payment update failed.");
+        return;
+      }
+      const idSet = new Set(ids);
+      const paidAt = data.paid_at ?? null;
+      setRows((prev) =>
+        prev.map((r) =>
+          idSet.has(r.id) ? { ...r, payment_status, paid_at: paidAt } : r
+        )
+      );
+      setSelectedIds([]);
+      toast.success(
+        `${data.count} team(s) marked as ${payment_status === "paid" ? "Paid" : "Not Paid"}.`
+      );
+      router.refresh();
+    } catch {
+      toast.error("Network error.");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   async function runBulkStatus(ids: string[], status: RegistrationStatus) {
     if (ids.length === 0) return;
     setBulkBusy(true);
@@ -276,7 +355,10 @@ export function RegistrationsTable({
 
   const upCount = rows.filter((r) => r.category === "UP").length;
   const hsCount = rows.filter((r) => r.category === "HS").length;
-  const hasActiveFilters = search.trim() !== "" || statusFilter !== "ALL";
+  const paidCount = rows.filter((r) => r.payment_status === "paid").length;
+  const unpaidCount = rows.length - paidCount;
+  const hasActiveFilters =
+    search.trim() !== "" || statusFilter !== "ALL" || paymentFilter !== "ALL";
 
   const previewStarters = previewPlayers.filter((p) => p.player_type === "starting");
   const previewSubs = previewPlayers.filter((p) => p.player_type === "substitute");
@@ -341,12 +423,35 @@ export function RegistrationsTable({
         </Tabs>
 
         {tab !== "MISSING" && (
-          <p className="text-xs font-semibold text-ink-secondary">
-            Showing <strong className="text-ink tabular-nums">{filtered.length}</strong> of{" "}
-            <strong className="text-ink tabular-nums">{rows.length}</strong> teams
-          </p>
+          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-ink-secondary">
+            <span>
+              <strong className="text-success tabular-nums">{paidCount}</strong> Paid ·{" "}
+              <strong className="text-error tabular-nums">{unpaidCount}</strong> Not Paid
+            </span>
+            <span className="text-line-strong">|</span>
+            <span>
+              Showing <strong className="text-ink tabular-nums">{filtered.length}</strong> of{" "}
+              <strong className="text-ink tabular-nums">{rows.length}</strong> teams
+            </span>
+          </div>
         )}
       </div>
+
+      {!paymentTrackingReady && (
+        <div
+          role="note"
+          className="flex items-start gap-2.5 rounded-2xl border border-warning/35 bg-warning-tint/70 px-4 py-3 text-xs font-medium text-[#7c4303]"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            To enable saving Paid / Not Paid status, run{" "}
+            <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px] font-bold">
+              supabase/migrations/0004_payment_status.sql
+            </code>{" "}
+            in your Supabase SQL Editor.
+          </span>
+        </div>
+      )}
 
       {tab === "MISSING" ? (
         <Card className="p-6">
@@ -415,6 +520,20 @@ export function RegistrationsTable({
                 </SelectContent>
               </Select>
 
+              <Select
+                value={paymentFilter}
+                onValueChange={(v) => setPaymentFilter(v as "ALL" | PaymentStatus)}
+              >
+                <SelectTrigger className="w-[145px] h-10" aria-label="Filter by payment">
+                  <SelectValue placeholder="Payment" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All Payments</SelectItem>
+                  <SelectItem value="paid">Paid</SelectItem>
+                  <SelectItem value="unpaid">Not Paid</SelectItem>
+                </SelectContent>
+              </Select>
+
               <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
                 <SelectTrigger className="w-[155px] h-10" aria-label="Sort registrations">
                   <SelectValue placeholder="Sort by" />
@@ -435,6 +554,7 @@ export function RegistrationsTable({
                   onClick={() => {
                     setSearch("");
                     setStatusFilter("ALL");
+                    setPaymentFilter("ALL");
                   }}
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -460,6 +580,25 @@ export function RegistrationsTable({
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-success border-success/35 hover:bg-success-tint"
+                  disabled={bulkBusy || !paymentTrackingReady}
+                  onClick={() => runBulkPayment(selectedIds, "paid")}
+                >
+                  <IndianRupee className="h-3.5 w-3.5" aria-hidden="true" />
+                  Mark Paid
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-error border-error/30 hover:bg-error-tint"
+                  disabled={bulkBusy || !paymentTrackingReady}
+                  onClick={() => runBulkPayment(selectedIds, "unpaid")}
+                >
+                  Mark Unpaid
+                </Button>
                 <Button
                   size="sm"
                   variant="success"
@@ -511,6 +650,7 @@ export function RegistrationsTable({
                     <TableHead>Category</TableHead>
                     <TableHead>Teacher</TableHead>
                     <TableHead>Squad</TableHead>
+                    <TableHead>Payment</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -564,6 +704,37 @@ export function RegistrationsTable({
                           <span className="ml-1 text-xs text-ink-secondary">
                             ({row.starting_count}+{row.substitute_count})
                           </span>
+                        </TableCell>
+                        <TableCell>
+                          {canMutate ? (
+                            <button
+                              type="button"
+                              disabled={payBusyId === row.id || bulkBusy || !paymentTrackingReady}
+                              onClick={() =>
+                                updatePaymentStatus(
+                                  row.id,
+                                  row.payment_status === "paid" ? "unpaid" : "paid"
+                                )
+                              }
+                              title={
+                                row.payment_status === "paid"
+                                  ? "Click to mark as Not Paid"
+                                  : "Click to mark as Paid"
+                              }
+                              className="inline-flex items-center gap-1 rounded-full transition-transform hover:scale-105 active:scale-95 disabled:opacity-50 cursor-pointer"
+                            >
+                              {payBusyId === row.id ? (
+                                <Badge variant="neutral">
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                  Saving
+                                </Badge>
+                              ) : (
+                                <PaymentStatusBadge status={row.payment_status} />
+                              )}
+                            </button>
+                          ) : (
+                            <PaymentStatusBadge status={row.payment_status} />
+                          )}
                         </TableCell>
                         <TableCell>
                           <RegistrationStatusBadge status={row.status} />
@@ -650,6 +821,7 @@ export function RegistrationsTable({
 
                   <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
                     <CategoryBadge category={row.category} />
+                    <PaymentStatusBadge status={row.payment_status} />
                     <span className="font-mono font-semibold text-ink">
                       {row.starting_count + row.substitute_count} players
                     </span>
@@ -666,6 +838,27 @@ export function RegistrationsTable({
                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                       Preview Squad
                     </Button>
+                    {canMutate && (
+                      <Button
+                        size="sm"
+                        variant={row.payment_status === "paid" ? "outline" : "secondary"}
+                        className="h-9"
+                        disabled={payBusyId === row.id || !paymentTrackingReady}
+                        onClick={() =>
+                          updatePaymentStatus(
+                            row.id,
+                            row.payment_status === "paid" ? "unpaid" : "paid"
+                          )
+                        }
+                      >
+                        {payBusyId === row.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <IndianRupee className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {row.payment_status === "paid" ? "Unpaid" : "Mark Paid"}
+                      </Button>
+                    )}
                     {canMutate && row.status !== "approved" && (
                       <Button
                         size="sm"
@@ -697,6 +890,7 @@ export function RegistrationsTable({
                 <div className="flex flex-wrap items-center gap-2 mb-1.5">
                   <CategoryBadge category={previewRow.category} />
                   <RegistrationStatusBadge status={previewRow.status} />
+                  <PaymentStatusBadge status={previewRow.payment_status} />
                 </div>
                 <SheetTitle className="text-lg font-extrabold text-ink leading-snug">
                   {previewRow.school_name}
@@ -802,6 +996,29 @@ export function RegistrationsTable({
               </div>
 
               <div className="border-t border-line bg-surface p-4 space-y-2">
+                {canMutate && (
+                  <Button
+                    variant={previewRow.payment_status === "paid" ? "outline" : "secondary"}
+                    size="sm"
+                    className="w-full"
+                    disabled={payBusyId === previewRow.id || !paymentTrackingReady}
+                    onClick={() =>
+                      updatePaymentStatus(
+                        previewRow.id,
+                        previewRow.payment_status === "paid" ? "unpaid" : "paid"
+                      )
+                    }
+                  >
+                    {payBusyId === previewRow.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <IndianRupee className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {previewRow.payment_status === "paid"
+                      ? `Paid${previewRow.paid_at ? ` (${formatDateOnly(previewRow.paid_at)})` : ""} — Mark as Not Paid`
+                      : "Mark Team as Paid"}
+                  </Button>
+                )}
                 {canMutate && (
                   <div className="grid grid-cols-2 gap-2">
                     <Button

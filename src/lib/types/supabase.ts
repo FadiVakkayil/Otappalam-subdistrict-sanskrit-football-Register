@@ -3,6 +3,7 @@ import type {
   AwardType,
   MatchStage,
   MatchStatus,
+  PaymentStatus,
   PlayerType,
   RegistrationStatus,
   TournamentCategory,
@@ -56,6 +57,8 @@ export type Database = {
           escorting_teacher_name: string;
           escorting_teacher_phone: string;
           status: RegistrationStatus;
+          payment_status?: PaymentStatus;
+          paid_at?: string | null;
           terms_accepted: boolean;
           submitted_at: string;
           created_at: string;
@@ -69,6 +72,8 @@ export type Database = {
           escorting_teacher_name: string;
           escorting_teacher_phone: string;
           status?: RegistrationStatus;
+          payment_status?: PaymentStatus;
+          paid_at?: string | null;
           terms_accepted?: boolean;
           submitted_at?: string;
           created_at?: string;
@@ -82,6 +87,8 @@ export type Database = {
           escorting_teacher_name?: string;
           escorting_teacher_phone?: string;
           status?: RegistrationStatus;
+          payment_status?: PaymentStatus;
+          paid_at?: string | null;
           terms_accepted?: boolean;
           submitted_at?: string;
           created_at?: string;
