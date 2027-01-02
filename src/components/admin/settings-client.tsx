@@ -352,11 +352,21 @@ export function SettingsClient({
 
                 <div className="flex items-center justify-between gap-4 rounded-2xl border border-line bg-surface-subtle/70 p-4">
                   <div>
-                    <Label htmlFor="reg-open-switch" className="text-sm font-bold">
-                      Accept School Registrations
-                    </Label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Label htmlFor="reg-open-switch" className="text-sm font-bold">
+                        Accept School Registrations
+                      </Label>
+                      <Badge variant={regOpen ? "success" : "error"}>
+                        {regOpen ? "Open" : "Closed"}
+                      </Badge>
+                      {regOpen !== initialSettings.registration_open && (
+                        <span className="text-[11px] font-semibold text-[#9a5504]">
+                          Unsaved change
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-ink-secondary mt-0.5">
-                      Toggle off to close registration immediately across all devices.
+                      Toggle off to close registration immediately across all devices. You can also toggle it from the top bar on any admin page.
                     </p>
                   </div>
                   <Switch

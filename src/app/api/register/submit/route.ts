@@ -12,6 +12,7 @@ import {
   verifyRegistrationSessionToken,
 } from "@/lib/security/session";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { getTournamentSettings } from "@/lib/supabase/queries";
 import { registrationPayloadSchema } from "@/lib/validation/registration";
 import { ML_COPY } from "@/lib/constants/malayalam";
 
@@ -43,6 +44,14 @@ export async function POST(request: Request) {
           "Your registration session expired or terms were not accepted. Please verify the access password again.",
       },
       { status: 401 }
+    );
+  }
+
+  const { settings } = await getTournamentSettings();
+  if (!settings.registration_open) {
+    return NextResponse.json(
+      { error: ML_COPY.registrationClosedTitle },
+      { status: 403 }
     );
   }
 

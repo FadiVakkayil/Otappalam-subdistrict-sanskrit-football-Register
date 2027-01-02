@@ -5,7 +5,10 @@ import {
 } from "@/lib/validation/registration";
 import { HS_SCHOOLS, UP_SCHOOLS } from "@/lib/constants/schools";
 import { isBlankDraftPlayer } from "@/components/registration/player-card";
-import { paymentStatusSchema } from "@/lib/validation/admin";
+import {
+  paymentStatusSchema,
+  tournamentSettingsUpdateSchema,
+} from "@/lib/validation/admin";
 
 function makePlayers(count: number, cls: number, type: "starting" | "substitute", offset = 0) {
   return Array.from({ length: count }, (_, i) => ({
@@ -149,5 +152,20 @@ describe("Registration Validation & Constants", () => {
     expect(paymentStatusSchema.safeParse("unpaid").success).toBe(true);
     expect(paymentStatusSchema.safeParse("partial").success).toBe(false);
     expect(paymentStatusSchema.safeParse("").success).toBe(false);
+  });
+
+  it("validates tournament registration_open toggle payloads", () => {
+    expect(
+      tournamentSettingsUpdateSchema.safeParse({ registration_open: false })
+        .success
+    ).toBe(true);
+    expect(
+      tournamentSettingsUpdateSchema.safeParse({ registration_open: true })
+        .success
+    ).toBe(true);
+    expect(
+      tournamentSettingsUpdateSchema.safeParse({ registration_open: "closed" })
+        .success
+    ).toBe(false);
   });
 });

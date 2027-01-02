@@ -4,10 +4,22 @@ import {
   REG_SESSION_COOKIE,
   verifyRegistrationSessionToken,
 } from "@/lib/security/session";
-import { getActiveSchoolsByCategory } from "@/lib/supabase/queries";
+import {
+  getActiveSchoolsByCategory,
+  getTournamentSettings,
+} from "@/lib/supabase/queries";
 import { categorySchema } from "@/lib/validation/registration";
+import { ML_COPY } from "@/lib/constants/malayalam";
 
 export async function GET(request: Request) {
+  const { settings } = await getTournamentSettings();
+  if (!settings.registration_open) {
+    return NextResponse.json(
+      { error: ML_COPY.registrationClosedTitle },
+      { status: 403 }
+    );
+  }
+
   const cookieStore = await cookies();
   const session = verifyRegistrationSessionToken(
     cookieStore.get(REG_SESSION_COOKIE)?.value

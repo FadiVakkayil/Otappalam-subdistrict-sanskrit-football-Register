@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand/brand-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RegistrationToggleButton } from "@/components/admin/registration-toggle-button";
 import {
   Sheet,
   SheetContent,
@@ -373,15 +374,10 @@ export function AdminShell({
               </Link>
             )}
 
-            <Link
-              href={
-                admin.role === "scorekeeper" ? "/admin/matches" : "/admin/settings"
-              }
-              title="Toggle registration status in Settings"
-            >
+            {admin.role === "scorekeeper" ? (
               <Badge
                 variant={registrationOpen ? "success" : "error"}
-                className="py-1 px-2.5 hover:opacity-85 transition-opacity"
+                className="py-1 px-2.5"
               >
                 <span
                   className={cn(
@@ -397,7 +393,12 @@ export function AdminShell({
                   {registrationOpen ? "Open" : "Closed"}
                 </span>
               </Badge>
-            </Link>
+            ) : (
+              <RegistrationToggleButton
+                registrationOpen={registrationOpen}
+                variant="pill"
+              />
+            )}
 
             {admin.role !== "scorekeeper" && (
               <Button asChild size="sm" variant="secondary" className="hidden sm:inline-flex h-8">

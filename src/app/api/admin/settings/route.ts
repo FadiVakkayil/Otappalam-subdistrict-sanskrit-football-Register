@@ -44,9 +44,17 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const onlyRegOpenToggled =
+    Object.keys(parsed.data).length === 1 && "registration_open" in parsed.data;
+  const action = onlyRegOpenToggled
+    ? parsed.data.registration_open
+      ? "settings.registration_opened"
+      : "settings.registration_closed"
+    : "settings.updated";
+
   await writeAuditLog({
     adminUserId: admin.id,
-    action: "settings.updated",
+    action,
     entityType: "tournament_settings",
     entityId: "1",
     metadata: parsed.data as Record<string, unknown>,

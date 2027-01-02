@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowRight,
   Award,
+  CalendarX2,
   CheckCircle2,
   ClipboardList,
   GitBranch,
@@ -18,6 +19,7 @@ import {
   OverviewPendingQueue,
   type PendingQueueItem,
 } from "@/components/admin/overview-pending-queue";
+import { RegistrationToggleButton } from "@/components/admin/registration-toggle-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -199,6 +201,12 @@ export default async function AdminOverviewPage() {
           </h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          {canApprove && (
+            <RegistrationToggleButton
+              registrationOpen={settings.registration_open}
+              variant="button"
+            />
+          )}
           <Button asChild variant="outline" size="sm">
             <Link href="/admin/matches">
               <Activity className="h-4 w-4" aria-hidden="true" />
@@ -213,6 +221,25 @@ export default async function AdminOverviewPage() {
           </Button>
         </div>
       </div>
+
+      {!settings.registration_open && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-error/25 bg-error-tint/70 px-4 py-3 text-sm text-[#8d1f23]"
+        >
+          <div className="flex items-center gap-2.5">
+            <CalendarX2 className="h-4.5 w-4.5 shrink-0 text-error" aria-hidden="true" />
+            <span>
+              <strong>Registrations are currently closed.</strong> Schools see a closure notice and cannot submit new entries.
+            </span>
+          </div>
+          {canApprove && (
+            <span className="text-xs font-semibold text-[#8d1f23]/80">
+              Use &ldquo;Open Registration&rdquo; above to reopen anytime.
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Guided 4-Step Tournament Progress Bar */}
       <section

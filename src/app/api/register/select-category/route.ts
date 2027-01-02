@@ -9,7 +9,9 @@ import {
   REG_SESSION_TTL_SECONDS,
   verifyRegistrationSessionToken,
 } from "@/lib/security/session";
+import { getTournamentSettings } from "@/lib/supabase/queries";
 import { categorySchema } from "@/lib/validation/registration";
+import { ML_COPY } from "@/lib/constants/malayalam";
 
 const bodySchema = z.object({
   category: categorySchema,
@@ -18,6 +20,14 @@ const bodySchema = z.object({
 export async function POST(request: Request) {
   const csrfError = verifySameOrigin(request);
   if (csrfError) return csrfError;
+
+  const { settings } = await getTournamentSettings();
+  if (!settings.registration_open) {
+    return NextResponse.json(
+      { error: ML_COPY.registrationClosedTitle },
+      { status: 403 }
+    );
+  }
 
   const cookieStore = await cookies();
   const session = verifyRegistrationSessionToken(
